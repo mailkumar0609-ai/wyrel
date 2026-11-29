@@ -1,0 +1,1 @@
+UART transmitter, CLKS_PER_BIT clocks per bit. Idle tx=1. When idle and start=1, latch data and send: start bit (0), 8 data bits LSB first, stop bit (1), each CLKS_PER_BIT cycles. busy is high from start until the stop bit finishes.

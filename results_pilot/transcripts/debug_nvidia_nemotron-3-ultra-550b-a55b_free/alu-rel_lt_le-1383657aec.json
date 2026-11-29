@@ -1,0 +1,35 @@
+{
+ "row": {
+  "task_id": "alu-rel_lt_le-1383657aec",
+  "design": "alu",
+  "bug_operator": "rel_lt_le",
+  "difficulty": "medium",
+  "reward": 1.0,
+  "turns": 2,
+  "tokens": 2861,
+  "cost": 0.0,
+  "answer": "module alu (\n    input  wire [7:0] a,\n    input  wire [7:0] b,\n    input  wire [2:0] op,\n    output reg  [7:0] y,\n    output wire       zero\n);\n    assign zero = (y == 8'd0);\n    always @(*) begin\n        case (op)\n            3'd0: y = a + b;\n            3'd1: y = a - b;\n            3'd2: y = a & b;\n            3'd3: y = a | b;\n            3'd4: y = a ^ b;\n            3'd5: y = a << 1;\n            3'd6: y = a >> 1;\n            3'd7: y = (a < b) ? 8'd1 : 8'd0;\n            default: y = 8'd0;\n        endcase\n    end\nendmodule"
+ },
+ "messages": [
+  {
+   "role": "system",
+   "content": "You are an expert hardware design engineer. You will be given a Verilog design that contains exactly one bug, plus its specification.\nFind and fix the bug. You may use tools before submitting. Reply with EXACTLY ONE JSON object per turn, nothing else:\n  {\"type\": \"compile\", \"source\": \"<full verilog>\"}                       -> compiler output\n  {\"type\": \"simulate\", \"source\": \"<full verilog>\", \"testbench\": \"<tb>\"} -> simulation log (your own testbench; print what you need)\n  {\"type\": \"submit\", \"source\": \"<full fixed verilog>\"}                  -> ends the episode\nKeep the top module name and port list unchanged. You have at most 6 turns; the last one is treated as submit."
+  },
+  {
+   "role": "user",
+   "content": "Specification:\n8-bit combinational ALU. op: 0 add, 1 sub, 2 AND, 3 OR, 4 XOR, 5 shift a left by 1, 6 shift a right by 1, 7 set-less-than (y=1 if a<b unsigned, else 0). zero=1 when y==0.\n\n\nBuggy design:\n```verilog\n\nmodule alu (\n    input  wire [7:0] a,\n    input  wire [7:0] b,\n    input  wire [2:0] op,\n    output reg  [7:0] y,\n    output wire       zero\n);\n    assign zero = (y == 8'd0);\n    always @(*) begin\n        case (op)\n            3'd0: y = a + b;\n            3'd1: y = a - b;\n            3'd2: y = a & b;\n            3'd3: y = a | b;\n            3'd4: y = a ^ b;\n            3'd5: y = a << 1;\n            3'd6: y = a >> 1;\n            3'd7: y = (a <= b) ? 8'd1 : 8'd0;\n            default: y = 8'd0;\n        endcase\n    end\nendmodule\n\n```"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"type\": \"compile\", \"source\": \"module alu (\\n    input  wire [7:0] a,\\n    input  wire [7:0] b,\\n    input  wire [2:0] op,\\n    output reg  [7:0] y,\\n    output wire       zero\\n);\\n    assign zero = (y == 8'd0);\\n    always @(*) begin\\n        case (op)\\n            3'd0: y = a + b;\\n            3'd1: y = a - b;\\n            3'd2: y = a & b;\\n            3'd3: y = a | b;\\n            3'd4: y = a ^ b;\\n            3'd5: y = a << 1;\\n            3'd6: y = a >> 1;\\n            3'd7: y = (a < b) ? 8'd1 : 8'd0;\\n            default: y = 8'd0;\\n        endcase\\n    end\\nendmodule\"}"
+  },
+  {
+   "role": "user",
+   "content": "Tool result:\nOK"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"type\": \"submit\", \"source\": \"module alu (\\n    input  wire [7:0] a,\\n    input  wire [7:0] b,\\n    input  wire [2:0] op,\\n    output reg  [7:0] y,\\n    output wire       zero\\n);\\n    assign zero = (y == 8'd0);\\n    always @(*) begin\\n        case (op)\\n            3'd0: y = a + b;\\n            3'd1: y = a - b;\\n            3'd2: y = a & b;\\n            3'd3: y = a | b;\\n            3'd4: y = a ^ b;\\n            3'd5: y = a << 1;\\n            3'd6: y = a >> 1;\\n            3'd7: y = (a < b) ? 8'd1 : 8'd0;\\n            default: y = 8'd0;\\n        endcase\\n    end\\nendmodule\"}"
+  }
+ ]
+}

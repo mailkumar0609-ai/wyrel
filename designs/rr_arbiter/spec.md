@@ -1,0 +1,1 @@
+4-way round-robin arbiter. Each rising clock, grant (one-hot, registered) goes to the first requesting index after the last granted one, wrapping around. No request gives grant=0 and keeps the pointer. Reset: grant=0, pointer=3 so index 0 has first priority.

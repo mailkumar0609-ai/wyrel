@@ -1,0 +1,44 @@
+{
+ "row": {
+  "task_id": "verif-counter",
+  "design": "counter",
+  "bug_operator": "verif",
+  "difficulty": "mixed",
+  "reward": 0.0,
+  "turns": 1,
+  "tokens": 1963,
+  "cost": 0.0,
+  "answer": "`timescale 1ns/1ps\n\nmodule tb;\n    reg clk;\n    reg rst;\n    reg en;\n    wire [3:0] count;\n\n    counter uut (\n        .clk(clk),\n        .rst(rst),\n        .en(en),\n        .count(count)\n    );\n\n    // Clock generation\n    initial clk = 0;\n    always #5 clk = ~clk;\n\n    // Reference model\n    reg [3:0] expected_count;\n    reg error_flag;\n\n    initial begin\n        error_flag = 0;\n        expected_count = 4'd0;\n        rst = 1;\n        en = 0;\n        // Hold reset for two cycles\n        repeat (2) @(negedge clk);\n        rst = 0;\n        @(negedge clk);\n        // Check reset behavior\n        if (count !== 4'd0) begin\n            $display(\"FAIL: After reset, count=%0d expected 0\", count);\n            error_flag = 1;\n        end\n        expected_count = 4'd0;\n\n        // Test enable increments\n        en = 1;\n        repeat (16) begin\n            @(negedge clk);\n            expected_count = expected_count + 1;\n            if (count !== expected_count) begin\n                $display(\"FAIL: At time %0t, count=%0d expected %0d\", $time, count, expected_count);\n                error_flag = 1;\n            end\n        end\n        // After 16 increments, should wrap to 0\n        @(negedge clk);\n        expected_count = expected_count + 1; // becomes 0\n        if (count !== expected_count) begin\n            $display(\"FAIL: Wrap-around, count=%0d expected %0d\", count, expected_count);\n            error_flag = 1;\n        end\n\n        // Test hold (en=0)\n        en = 0;\n        repeat (3) @(negedge clk);\n        if (count !== expected_count) begin\n            $display(\"FAIL: Hold failed, count=%0d expected %0d\", count, expected_count);\n            error_flag = 1;\n        end\n\n        // Test reset while enabled\n        en = 1;\n        repeat (5) @(negedge clk);\n        expected_count = expected_count + 5;\n        rst = 1;\n        @(negedge clk);\n        expected_count = 4'd0;\n        if (count !== 4'd0) begin\n            $display(\"FAIL: Reset during enable, count=%0d expected 0\", count);\n            error_flag = 1;\n        end\n        rst = 0;\n        @(negedge clk);\n        if (count !== 4'd0) begin\n            $display(\"FAIL: After reset release, count=%0d expected 0\", count);\n            error_flag = 1;\n        end\n\n        // Random sequence\n        repeat (20) begin\n            en = $urandom % 2;\n            rst = ($urandom % 10 == 0) ? 1 : 0; // 10% chance of reset\n            @(negedge clk);\n            if (rst) expected_count = 4'd0;\n            else if (en) expected_count = expected_count + 1;\n            if (count !== expected_count) begin\n                $display(\"FAIL: Random seq, count=%0d expected %0d (rst=%0b en=%0b)\", count, expected_count, rst, en);\n                error_flag = 1;\n            end\n        end\n\n        if (error_flag)\n            $display(\"WYREL_FAIL\");\n        else\n            $display(\"WYREL_PASS\");\n        $finish;\n    end\nendmodule",
+  "golden_pass": false,
+  "killed": 0,
+  "total": 5,
+  "by_level": {
+   "easy": [
+    0,
+    5
+   ],
+   "medium": [
+    0,
+    0
+   ],
+   "hard": [
+    0,
+    0
+   ]
+  }
+ },
+ "messages": [
+  {
+   "role": "system",
+   "content": "You are an expert hardware verification engineer. Reply with EXACTLY ONE JSON object per turn, nothing else:\n  {\"type\": \"simulate\", \"testbench\": \"<full verilog tb>\"}  -> checks/runs your testbench as described in the task\n  {\"type\": \"submit\", \"testbench\": \"<full verilog tb>\"}    -> final answer, ends the episode\nYou have at most 8 turns; the last one is treated as submit."
+  },
+  {
+   "role": "user",
+   "content": "Write a self-checking Verilog testbench: a module named `tb` that instantiates `counter` (interface below), drives stimulus, checks outputs, then prints exactly WYREL_PASS if every check passed or WYREL_FAIL otherwise, and calls $finish. You cannot see the design source. Your testbench will be run against the correct design (it MUST print WYREL_PASS) and against hidden buggy versions (it should not). Score = fraction of hidden bugs caught; 0 if it fails on the correct design. Actions: {'type':'simulate','testbench':...} only checks that your testbench compiles (it is NOT run; you never see the design's behaviour); {'type':'submit','testbench':...} ends the episode.\n\nSpecification:\n4-bit up counter. On each rising clock edge: if `rst` is high, `count` becomes 0; else if `en` is high, `count` increments by 1 (wrapping at 15); otherwise it holds.\n\n\nInterface:\n```verilog\nmodule counter (\n    input  wire       clk,\n    input  wire       rst,\n    input  wire       en,\n    output reg  [3:0] count\n);\n```"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"type\": \"submit\", \"testbench\": \"`timescale 1ns/1ps\\n\\nmodule tb;\\n    reg clk;\\n    reg rst;\\n    reg en;\\n    wire [3:0] count;\\n\\n    counter uut (\\n        .clk(clk),\\n        .rst(rst),\\n        .en(en),\\n        .count(count)\\n    );\\n\\n    // Clock generation\\n    initial clk = 0;\\n    always #5 clk = ~clk;\\n\\n    // Reference model\\n    reg [3:0] expected_count;\\n    reg error_flag;\\n\\n    initial begin\\n        error_flag = 0;\\n        expected_count = 4'd0;\\n        rst = 1;\\n        en = 0;\\n        // Hold reset for two cycles\\n        repeat (2) @(negedge clk);\\n        rst = 0;\\n        @(negedge clk);\\n        // Check reset behavior\\n        if (count !== 4'd0) begin\\n            $display(\\\"FAIL: After reset, count=%0d expected 0\\\", count);\\n            error_flag = 1;\\n        end\\n        expected_count = 4'd0;\\n\\n        // Test enable increments\\n        en = 1;\\n        repeat (16) begin\\n            @(negedge clk);\\n            expected_count = expected_count + 1;\\n            if (count !== expected_count) begin\\n                $display(\\\"FAIL: At time %0t, count=%0d expected %0d\\\", $time, count, expected_count);\\n                error_flag = 1;\\n            end\\n        end\\n        // After 16 increments, should wrap to 0\\n        @(negedge clk);\\n        expected_count = expected_count + 1; // becomes 0\\n        if (count !== expected_count) begin\\n            $display(\\\"FAIL: Wrap-around, count=%0d expected %0d\\\", count, expected_count);\\n            error_flag = 1;\\n        end\\n\\n        // Test hold (en=0)\\n        en = 0;\\n        repeat (3) @(negedge clk);\\n        if (count !== expected_count) begin\\n            $display(\\\"FAIL: Hold failed, count=%0d expected %0d\\\", count, expected_count);\\n            error_flag = 1;\\n        end\\n\\n        // Test reset while enabled\\n        en = 1;\\n        repeat (5) @(negedge clk);\\n        expected_count = expected_count + 5;\\n        rst = 1;\\n        @(negedge clk);\\n        expected_count = 4'd0;\\n        if (count !== 4'd0) begin\\n            $display(\\\"FAIL: Reset during enable, count=%0d expected 0\\\", count);\\n            error_flag = 1;\\n        end\\n        rst = 0;\\n        @(negedge clk);\\n        if (count !== 4'd0) begin\\n            $display(\\\"FAIL: After reset release, count=%0d expected 0\\\", count);\\n            error_flag = 1;\\n        end\\n\\n        // Random sequence\\n        repeat (20) begin\\n            en = $urandom % 2;\\n            rst = ($urandom % 10 == 0) ? 1 : 0; // 10% chance of reset\\n            @(negedge clk);\\n            if (rst) expected_count = 4'd0;\\n            else if (en) expected_count = expected_count + 1;\\n            if (count !== expected_count) begin\\n                $display(\\\"FAIL: Random seq, count=%0d expected %0d (rst=%0b en=%0b)\\\", count, expected_count, rst, en);\\n                error_flag = 1;\\n            end\\n        end\\n\\n        if (error_flag)\\n            $display(\\\"WYREL_FAIL\\\");\\n        else\\n            $display(\\\"WYREL_PASS\\\");\\n        $finish;\\n    end\\nendmodule\"}"
+  }
+ ]
+}

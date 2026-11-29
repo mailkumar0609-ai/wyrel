@@ -1,0 +1,1 @@
+4-entry, 8-bit synchronous FIFO. `wr_en` writes `din` when not full; `rd_en` outputs the oldest entry on `dout` (registered) when not empty. `full`/`empty` reflect occupancy. Writes while full and reads while empty are ignored. Synchronous active-high reset empties the FIFO.

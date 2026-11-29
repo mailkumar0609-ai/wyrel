@@ -1,0 +1,17 @@
+{
+ "design": "uart16550",
+ "candidates": 300,
+ "caught": 143,
+ "missed": 157,
+ "invalid": 12,
+ "missed_but_observable": 1,
+ "gaps": [
+  {
+   "hash": "633d3eed55",
+   "operator": "width_trunc",
+   "line": 786,
+   "first_diff_cycle": 15,
+   "code": "reg [1:0] \t wbstate;"
+  }
+ ]
+}

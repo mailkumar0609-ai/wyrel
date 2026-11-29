@@ -1,0 +1,72 @@
+# Wyrel
+
+RL environments and benchmarks that teach and test AI models on real chip-design work:
+**debugging** buggy RTL and **verifying** designs by writing testbenches that catch hidden bugs.
+
+## How it works
+
+1. **Designs** (`designs/<name>/`): a correct design (`design.v`), its spec (`spec.md`) and a hidden
+   self-checking testbench (`tb.v`, often generated from `stim.v`). Includes hand-written blocks and real
+   open-source cores (OpenCores I2C master, SPI master, UART 16550) with their original datasheets.
+2. **Bug factory** (`wyrel/mutate.py`): injects realistic bugs (off-by-one limits, wrong reset values,
+   inverted conditions, wrong clock edges, wrong hex addresses/codes, width truncation, ...).
+3. **Self-validation** (`wyrel/build.py`): a bug becomes a task only if the hidden testbench proves it
+   changes behaviour. No human labelling needed.
+4. **Difficulty** (`wyrel/hardness.py`): each bug is labelled easy / medium / hard by how quickly random
+   stimulus exposes it. Hard bugs need deliberate, spec-driven testing.
+5. **Environments**: `wyrel/env.py` (debug: fix the bug) and `wyrel/verif.py` (verification: write a
+   testbench; score = fraction of hidden bugs caught, 0 if it rejects the correct design). Options:
+   spec-only (no running against the real design) and a simulation cycle budget.
+
+## Quick start
+
+```bash
+# Icarus Verilog: Linux `sudo apt install iverilog`, macOS `brew install icarus-verilog`, Windows: bleyer.org/icarus
+python -m wyrel.tbgen designs          # regenerate hidden testbenches from stim.v files
+python -m wyrel.build                  # build all tasks (parallel, cached; only changed designs re-simulate)
+python -m tests.check_all              # health check of the whole system
+```
+
+## Evaluating models (OpenRouter or any OpenAI-compatible API)
+
+```bash
+export OPENROUTER_API_KEY=sk-or-...    # PowerShell: $env:OPENROUTER_API_KEY="sk-or-..."
+python -m wyrel.baseline --track verif --spec-only --models anthropic/claude-sonnet-5.5 --estimate   # cost first
+python -m wyrel.baseline --track verif --spec-only --models anthropic/claude-sonnet-5.5 --max-usd 5
+python -m wyrel.report                 # leaderboard -> reports/leaderboard.md / .html
+```
+- `--estimate` prints the expected cost and spends nothing. `--max-usd` is a hard spending cap.
+- Out of credit or a bad key stops the run immediately; re-running resumes where it stopped.
+- Every episode's full transcript is saved under `results/transcripts/` for analysis.
+- Useful filters: `--designs uart16550 spi_core`, `--difficulty hard`, `--budget-cycles 5000`, `--limit 50`.
+- `--sample 40` picks a balanced, fixed subset (every design, mixed bug types and difficulty): the cheap way
+  to compare models. The leaderboard shows scores broken down by easy / medium / hard.
+- Reasoning ("thinking") is capped at 10,000 tokens per reply so an answer always fits
+  (`WYREL_REASONING_TOKENS`, `WYREL_MAX_OUTPUT_TOKENS` to change).
+
+## Anti-memorization
+
+Famous open-source designs are in every model's training data. Debug tasks therefore show a
+behaviour-identical version with all internal names changed and comments removed (copyright notices kept);
+only the top module, its ports and parameters keep their names. `python -m wyrel.obfuscate` proves on every
+design that the renamed version passes the hidden test and matches the original cycle for cycle.
+Use `python -m wyrel.build --no-rename` to build with original names.
+
+## Improving a design's hidden test
+
+```bash
+python -m wyrel.gaps uart16550         # bugs the hidden test misses but random testing can see
+```
+Extend `stim.v` to cover the reported lines, then `python -m wyrel.tbgen designs` and
+`python -m wyrel.build --only uart16550`.
+
+## Adding a design
+
+Create `designs/<name>/` with `design.v` (top module first), `spec.md`, and either `tb.v` (prints
+`WYREL_PASS`/`WYREL_FAIL`) or `stim.v` (stimulus only; `tbgen` wraps it with a cycle-by-cycle comparison
+against a private copy of the correct design). Optional `tb_extra.v` holds helper models (e.g. a bus slave).
+
+## Licences
+
+The OpenCores designs keep their original copyright and licence notices (free use and redistribution
+provided the notice is retained). Everything else is original to Wyrel.

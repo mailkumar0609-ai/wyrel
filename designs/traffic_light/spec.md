@@ -1,0 +1,1 @@
+Traffic light FSM (light: 0 red, 1 green, 2 yellow) with timer t. Red lasts 6 cycles, then green. Green lasts 10 cycles, or ends early once t>=3 if ped_req is high. Yellow lasts 3 cycles, then red. walk is high during red. Sync reset to red, t=0.

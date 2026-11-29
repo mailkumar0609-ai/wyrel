@@ -1,0 +1,27 @@
+{
+ "row": {
+  "task_id": "crc8-bit_const_flip-5be85e14c1",
+  "design": "crc8",
+  "bug_operator": "bit_const_flip",
+  "difficulty": "easy",
+  "reward": 1.0,
+  "turns": 1,
+  "tokens": 1032,
+  "cost": 0.0,
+  "answer": "module crc8 (\n    input  wire       clk,\n    input  wire       rst,\n    input  wire       en,\n    input  wire       din,\n    output reg  [7:0] crc\n);\n    wire fb = crc[7] ^ din;\n    always @(posedge clk) begin\n        if (rst)\n            crc <= 8'd0;\n        else if (en)\n            crc <= (crc << 1) ^ (fb ? 8'h07 : 8'h00);\n    end\nendmodule"
+ },
+ "messages": [
+  {
+   "role": "system",
+   "content": "You are an expert hardware design engineer. You will be given a Verilog design that contains exactly one bug, plus its specification.\nFind and fix the bug. You may use tools before submitting. Reply with EXACTLY ONE JSON object per turn, nothing else:\n  {\"type\": \"compile\", \"source\": \"<full verilog>\"}                       -> compiler output\n  {\"type\": \"simulate\", \"source\": \"<full verilog>\", \"testbench\": \"<tb>\"} -> simulation log (your own testbench; print what you need)\n  {\"type\": \"submit\", \"source\": \"<full fixed verilog>\"}                  -> ends the episode\nKeep the top module name and port list unchanged. You have at most 6 turns; the last one is treated as submit."
+  },
+  {
+   "role": "user",
+   "content": "Specification:\nSerial CRC-8 (poly 0x07). Reset clears crc. When en: fb = crc[7] XOR din; crc = (crc << 1) XOR (fb ? 0x07 : 0).\n\n\nBuggy design:\n```verilog\n\nmodule crc8 (\n    input  wire       clk,\n    input  wire       rst,\n    input  wire       en,\n    input  wire       din,\n    output reg  [7:0] crc\n);\n    wire s000 = crc[7] ^ din;\n    always @(posedge clk) begin\n        if (rst)\n            crc <= 8'd0;\n        else if (en)\n            crc <= {crc[6:0], 1'b1} ^ (s000 ? 8'h07 : 8'h00);\n    end\nendmodule\n\n```"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"type\": \"submit\", \"source\": \"module crc8 (\\n    input  wire       clk,\\n    input  wire       rst,\\n    input  wire       en,\\n    input  wire       din,\\n    output reg  [7:0] crc\\n);\\n    wire fb = crc[7] ^ din;\\n    always @(posedge clk) begin\\n        if (rst)\\n            crc <= 8'd0;\\n        else if (en)\\n            crc <= (crc << 1) ^ (fb ? 8'h07 : 8'h00);\\n    end\\nendmodule\"}"
+  }
+ ]
+}

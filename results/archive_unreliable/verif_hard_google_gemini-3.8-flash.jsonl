@@ -1,0 +1,6 @@
+{"task_id": "verif-timer", "design": "timer", "bug_operator": "verif", "reward": 1.0, "turns": 7, "tokens": 25042, "golden_pass": true, "killed": 4, "total": 4}
+{"task_id": "verif-packet_parser", "design": "packet_parser", "bug_operator": "verif", "reward": 0.0, "turns": 8, "tokens": 28114, "golden_pass": false, "killed": 0, "total": 35}
+{"task_id": "verif-dm_cache", "design": "dm_cache", "bug_operator": "verif", "reward": 0.0, "turns": 8, "tokens": 57799, "golden_pass": true, "killed": 0, "total": 8}
+{"task_id": "verif-combo_lock", "design": "combo_lock", "bug_operator": "verif", "reward": 0.7272727272727273, "turns": 8, "tokens": 40514, "golden_pass": true, "killed": 16, "total": 22}
+{"task_id": "verif-watchdog", "design": "watchdog", "bug_operator": "verif", "reward": 0.0, "turns": 8, "tokens": 33321, "golden_pass": false, "killed": 0, "total": 17}
+{"task_id": "verif-intr_ctrl", "design": "intr_ctrl", "bug_operator": "verif", "reward": 0.0, "turns": 8, "tokens": 74295, "golden_pass": false, "killed": 0, "total": 1}

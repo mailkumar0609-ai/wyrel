@@ -1,0 +1,1 @@
+Sequential 8x8 unsigned multiplier. When idle and start=1, latch a and b. Over the next 8 clocks, add the shifted multiplicand when the current multiplier bit is 1. After exactly 8 cycles p=a*b and done pulses high for one cycle. busy is high while computing.

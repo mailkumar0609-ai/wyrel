@@ -1,0 +1,14 @@
+{"task_id": "verif-counter", "design": "counter", "bug_operator": "verif", "reward": 1.0, "turns": 2, "tokens": 4063, "golden_pass": true, "killed": 5, "total": 5}
+{"task_id": "verif-gray_counter", "design": "gray_counter", "bug_operator": "verif", "reward": 1.0, "turns": 2, "tokens": 4430, "golden_pass": true, "killed": 7, "total": 7}
+{"task_id": "verif-alu", "design": "alu", "bug_operator": "verif", "reward": 1.0, "turns": 3, "tokens": 4457, "golden_pass": true, "killed": 16, "total": 16}
+{"task_id": "verif-fifo", "design": "fifo", "bug_operator": "verif", "reward": 1.0, "turns": 3, "tokens": 10791, "golden_pass": true, "killed": 29, "total": 29}
+{"task_id": "verif-crc8", "design": "crc8", "bug_operator": "verif", "reward": 1.0, "turns": 4, "tokens": 11048, "golden_pass": true, "killed": 8, "total": 8}
+{"task_id": "verif-bcd_counter", "design": "bcd_counter", "bug_operator": "verif", "reward": 1.0, "turns": 3, "tokens": 11338, "golden_pass": true, "killed": 12, "total": 12}
+{"task_id": "verif-edge_detect", "design": "edge_detect", "bug_operator": "verif", "reward": 1.0, "turns": 3, "tokens": 15075, "golden_pass": true, "killed": 7, "total": 7}
+{"task_id": "verif-rr_arbiter", "design": "rr_arbiter", "bug_operator": "verif", "reward": 1.0, "turns": 2, "tokens": 4275, "golden_pass": true, "killed": 14, "total": 14}
+{"task_id": "verif-seq_detect", "design": "seq_detect", "bug_operator": "verif", "reward": 1.0, "turns": 3, "tokens": 8155, "golden_pass": true, "killed": 8, "total": 8}
+{"task_id": "verif-pwm", "design": "pwm", "bug_operator": "verif", "reward": 1.0, "turns": 5, "tokens": 31296, "golden_pass": true, "killed": 5, "total": 5}
+{"task_id": "verif-spi_master", "design": "spi_master", "bug_operator": "verif", "reward": 1.0, "turns": 3, "tokens": 10802, "golden_pass": true, "killed": 28, "total": 28}
+{"task_id": "verif-timer", "design": "timer", "bug_operator": "verif", "reward": 1.0, "turns": 3, "tokens": 10138, "golden_pass": true, "killed": 18, "total": 18}
+{"task_id": "verif-uart_tx", "design": "uart_tx", "bug_operator": "verif", "reward": 1.0, "turns": 2, "tokens": 11677, "golden_pass": true, "killed": 28, "total": 28}
+{"task_id": "verif-uart_rx", "design": "uart_rx", "bug_operator": "verif", "reward": 1.0, "turns": 3, "tokens": 16441, "golden_pass": true, "killed": 28, "total": 28}

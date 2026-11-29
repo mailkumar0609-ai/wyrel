@@ -1,0 +1,1 @@
+Sequential 8-bit unsigned restoring divider (divisor never 0). When idle and start=1, latch inputs. Each of the next 8 cycles shifts one dividend bit into the partial remainder and subtracts the divisor if it fits. After exactly 8 cycles quotient and remainder are valid and done pulses for one cycle.

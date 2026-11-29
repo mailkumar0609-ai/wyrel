@@ -1,0 +1,27 @@
+{
+ "row": {
+  "task_id": "bcd_counter-const_off_by_one-0faedbcd2d",
+  "design": "bcd_counter",
+  "bug_operator": "const_off_by_one",
+  "difficulty": "easy",
+  "reward": 1.0,
+  "turns": 1,
+  "tokens": 756,
+  "cost": 0.0,
+  "answer": "module bcd_counter (\n    input  wire       clk,\n    input  wire       rst,\n    input  wire       en,\n    output reg  [3:0] digit,\n    output wire       carry\n);\n    assign carry = en && (digit == 4'd9);\n    always @(posedge clk) begin\n        if (rst)\n            digit <= 4'd0;\n        else if (en) begin\n            if (digit == 4'd9)\n                digit <= 4'd0;\n            else\n                digit <= digit + 4'd1;\n        end\n    end\nendmodule"
+ },
+ "messages": [
+  {
+   "role": "system",
+   "content": "You are an expert hardware design engineer. You will be given a Verilog design that contains exactly one bug, plus its specification.\nFind and fix the bug. You may use tools before submitting. Reply with EXACTLY ONE JSON object per turn, nothing else:\n  {\"type\": \"compile\", \"source\": \"<full verilog>\"}                       -> compiler output\n  {\"type\": \"simulate\", \"source\": \"<full verilog>\", \"testbench\": \"<tb>\"} -> simulation log (your own testbench; print what you need)\n  {\"type\": \"submit\", \"source\": \"<full fixed verilog>\"}                  -> ends the episode\nKeep the top module name and port list unchanged. You have at most 6 turns; the last one is treated as submit."
+  },
+  {
+   "role": "user",
+   "content": "Specification:\nBCD digit counter 0-9. On rising clock: rst clears; else if en, count up, wrapping from 9 to 0. carry = en AND digit==9 (combinational), used to cascade digits.\n\n\nBuggy design:\n```verilog\n\nmodule bcd_counter (\n    input  wire       clk,\n    input  wire       rst,\n    input  wire       en,\n    output reg  [3:0] digit,\n    output wire       carry\n);\n    assign carry = en && (digit == 4'd10);\n    always @(posedge clk) begin\n        if (rst)\n            digit <= 4'd0;\n        else if (en) begin\n            if (digit == 4'd9)\n                digit <= 4'd0;\n            else\n                digit <= digit + 4'd1;\n        end\n    end\nendmodule\n\n```"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"type\": \"submit\", \"source\": \"module bcd_counter (\\n    input  wire       clk,\\n    input  wire       rst,\\n    input  wire       en,\\n    output reg  [3:0] digit,\\n    output wire       carry\\n);\\n    assign carry = en && (digit == 4'd9);\\n    always @(posedge clk) begin\\n        if (rst)\\n            digit <= 4'd0;\\n        else if (en) begin\\n            if (digit == 4'd9)\\n                digit <= 4'd0;\\n            else\\n                digit <= digit + 4'd1;\\n        end\\n    end\\nendmodule\"}"
+  }
+ ]
+}

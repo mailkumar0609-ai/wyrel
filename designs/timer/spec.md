@@ -1,0 +1,1 @@
+Timer. When en, a prescaler counts 0..prescale; each time it wraps, count increments. When count==compare at a tick, count resets to 0 and irq is set. irq stays set until clr_irq (setting wins if both in same cycle). Sync reset clears all.

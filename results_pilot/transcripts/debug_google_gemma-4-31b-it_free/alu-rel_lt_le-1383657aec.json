@@ -1,0 +1,35 @@
+{
+ "row": {
+  "task_id": "alu-rel_lt_le-1383657aec",
+  "design": "alu",
+  "bug_operator": "rel_lt_le",
+  "difficulty": "medium",
+  "reward": 1.0,
+  "turns": 2,
+  "tokens": 5025,
+  "cost": 0.0,
+  "answer": "module alu (\n    input  wire [7:0] a,\n    input  wire [7:0] b,\n    input  wire [2:0] op,\n    output reg  [7:0] y,\n    output wire       zero\n);\n    assign zero = (y == 8'd0);\n    always @(*) begin\n        case (op)\n            3'd0: y = a + b;\n            3'd1: y = a - b;\n            3'd2: y = a & b;\n            3'd3: y = a | b;\n            3'd4: y = a ^ b;\n            3'd5: y = a << 1;\n            3'd6: y = a >> 1;\n            3'd7: y = (a < b) ? 8'd1 : 8'd0;\n            default: y = 8'd0;\n        endcase\n    end\nendmodule\n"
+ },
+ "messages": [
+  {
+   "role": "system",
+   "content": "You are an expert hardware design engineer. You will be given a Verilog design that contains exactly one bug, plus its specification.\nFind and fix the bug. You may use tools before submitting. Reply with EXACTLY ONE JSON object per turn, nothing else:\n  {\"type\": \"compile\", \"source\": \"<full verilog>\"}                       -> compiler output\n  {\"type\": \"simulate\", \"source\": \"<full verilog>\", \"testbench\": \"<tb>\"} -> simulation log (your own testbench; print what you need)\n  {\"type\": \"submit\", \"source\": \"<full fixed verilog>\"}                  -> ends the episode\nKeep the top module name and port list unchanged. You have at most 6 turns; the last one is treated as submit."
+  },
+  {
+   "role": "user",
+   "content": "Specification:\n8-bit combinational ALU. op: 0 add, 1 sub, 2 AND, 3 OR, 4 XOR, 5 shift a left by 1, 6 shift a right by 1, 7 set-less-than (y=1 if a<b unsigned, else 0). zero=1 when y==0.\n\n\nBuggy design:\n```verilog\n\nmodule alu (\n    input  wire [7:0] a,\n    input  wire [7:0] b,\n    input  wire [2:0] op,\n    output reg  [7:0] y,\n    output wire       zero\n);\n    assign zero = (y == 8'd0);\n    always @(*) begin\n        case (op)\n            3'd0: y = a + b;\n            3'd1: y = a - b;\n            3'd2: y = a & b;\n            3'd3: y = a | b;\n            3'd4: y = a ^ b;\n            3'd5: y = a << 1;\n            3'd6: y = a >> 1;\n            3'd7: y = (a <= b) ? 8'd1 : 8'd0;\n            default: y = 8'd0;\n        endcase\n    end\nendmodule\n\n```"
+  },
+  {
+   "role": "assistant",
+   "content": "```json\n{\"type\": \"simulate\", \"source\": \"module alu (\\n    input  wire [7:0] a,\\n    input  wire [7:0] b,\\n    input  wire [2:0] op,\\n    output reg  [7:0] y,\\n    output wire       zero\\n);\\n    assign zero = (y == 8'd0);\\n    always @(*) begin\\n        case (op)\\n            3'd0: y = a + b;\\n            3'd1: y = a - b;\\n            3'd2: y = a & b;\\n            3'd3: y = a | b;\\n            3'd4: y = a ^ b;\\n            3'd5: y = a << 1;\\n            3'd6: y = a >> 1;\\n            3'd7: y = (a <= b) ? 8'd1 : 8'd0;\\n            default: y = 8'd0;\\n        endcase\\n    end\\nendmodule\\n\", \"testbench\": \"module tb;\\n    reg [7:0] a, b;\\n    reg [2:0] op;\\n    wire [7:0] y;\\n    wire zero;\\n\\n    alu dut (.a(a), .b(b), .op(op), .y(y), .zero(zero));\\n\\n    initial begin\\n        $display(\\\"Testing op 7 (set-less-than): a < b\\\");\\n        a = 8'd10; b = 8'd20; op = 3'd7; #10; $display(\\\"a=%d, b=%d, op=%d, y=%d, zero=%b (Expected y=1, zero=0)\\\", a, b, op, y, zero);\\n        a = 8'd20; b = 8'd10; op = 3'd7; #10; $display(\\\"a=%d, b=%d, op=%d, y=%d, zero=%b (Expected y=0, zero=1)\\\", a, b, op, y, zero);\\n        a = 8'd10; b = 8'd10; op = 3'd7; #10; $display(\\\"a=%d, b=%d, op=%d, y=%d, zero=%b (Expected y=0, zero=1)\\\", a, b, op, y, zero);\\n        \\n        $display(\\\"Testing other ops:\\\");\\n        a = 8'd5; b = 8'd3; op = 3'd0; #10; $display(\\\"a=%d, b=%d, op=%d, y=%d, zero=%b (Expected y=8, zero=0)\\\", a, b, op, y, zero);\\n        a = 8'd5; b = 8'd3; op = 3'd1; #10; $display(\\\"a=%d, b=%d, op=%d, y=%d, zero=%b (Expected y=2, zero=0)\\\", a, b, op, y, zero);\\n        a = 8'd5; b = 8'd3; op = 3'd2; #10; $display(\\\"a=%d, b=%d, op=%d, y=%d, zero=%b (Expected y=1, zero=0)\\\", a, b, op, y, zero);\\n        a = 8'd5; b = 8'd3; op = 3'd3; #10; $display(\\\"a=%d, b=%d, op=%d, y=%d, zero=%b (Expected y=7, zero=0)\\\", a, b, op, y, zero);\\n        a = 8'd5; b = 8'd3; op = 3'd4; #10; $display(\\\"a=%d, b=%d, op=%d, y=%d, zero=%b (Expected y=6, zero=0)\\\", a, b, op, y, zero);\\n        a = 8'd5; b = 8'd3; op = 3'd5; #10; $display(\\\"a=%d, b=%d, op=%d, y=%d, zero=%b (Expected y=10, zero=0)\\\", a, b, op, y, zero);\\n        a = 8'd5; b = 8'd3; op = 3'd6; #10; $display(\\\"a=%d, b=%d, op=%d, y=%d, zero=%b (Expected y=2, zero=0)\\\", a, b, op, y, zero);\\n    end\\nendmodule\\n\"}\n```"
+  },
+  {
+   "role": "user",
+   "content": "Tool result:\nTesting op 7 (set-less-than): a < b\na= 10, b= 20, op=7, y=  1, zero=0 (Expected y=1, zero=0)\na= 20, b= 10, op=7, y=  0, zero=1 (Expected y=0, zero=1)\na= 10, b= 10, op=7, y=  1, zero=0 (Expected y=0, zero=1)\nTesting other ops:\na=  5, b=  3, op=0, y=  8, zero=0 (Expected y=8, zero=0)\na=  5, b=  3, op=1, y=  2, zero=0 (Expected y=2, zero=0)\na=  5, b=  3, op=2, y=  1, zero=0 (Expected y=1, zero=0)\na=  5, b=  3, op=3, y=  7, zero=0 (Expected y=7, zero=0)\na=  5, b=  3, op=4, y=  6, zero=0 (Expected y=6, zero=0)\na=  5, b=  3, op=5, y= 10, zero=0 (Expected y=10, zero=0)\na=  5, b=  3, op=6, y=  2, zero=0 (Expected y=2, zero=0)\n"
+  },
+  {
+   "role": "assistant",
+   "content": "```json\n{\"type\": \"submit\", \"source\": \"module alu (\\n    input  wire [7:0] a,\\n    input  wire [7:0] b,\\n    input  wire [2:0] op,\\n    output reg  [7:0] y,\\n    output wire       zero\\n);\\n    assign zero = (y == 8'd0);\\n    always @(*) begin\\n        case (op)\\n            3'd0: y = a + b;\\n            3'd1: y = a - b;\\n            3'd2: y = a & b;\\n            3'd3: y = a | b;\\n            3'd4: y = a ^ b;\\n            3'd5: y = a << 1;\\n            3'd6: y = a >> 1;\\n            3'd7: y = (a < b) ? 8'd1 : 8'd0;\\n            default: y = 8'd0;\\n        endcase\\n    end\\nendmodule\\n\"}\n```"
+  }
+ ]
+}

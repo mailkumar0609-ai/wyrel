@@ -1,0 +1,1 @@
+8-bit shift register. Priority on rising clock: rst clears q; else load copies d into q; else if en: dir=1 shifts left inserting sin at bit 0, dir=0 shifts right inserting sin at bit 7. Otherwise q holds.

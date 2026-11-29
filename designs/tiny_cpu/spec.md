@@ -1,0 +1,1 @@
+Tiny accumulator CPU. Each clock (unless halted) executes instr = {opcode, imm5} fetched at pc and increments pc. Opcodes: 0 LDI acc=imm; 1 ADDI acc+=imm; 2 SUBI acc-=imm; 3 STR r=acc; 4 ADDR acc+=r; 5 JNZ pc=imm if acc!=0; 6 SHL acc<<=1; 7 HALT (freeze pc, acc and r). Sync reset clears pc, acc, r, halted.

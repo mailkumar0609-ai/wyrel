@@ -1,0 +1,1 @@
+4-entry, 8-bit LIFO stack. push (when not full) stores din on top; pop (when not empty) removes the top entry; push has priority if both. top shows the newest entry (0 when empty). full/empty reflect occupancy. Sync reset empties the stack.

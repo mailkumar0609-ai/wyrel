@@ -1,0 +1,1 @@
+UART receiver (8N1, LSB first, CLKS_PER_BIT clocks per bit). A falling rx starts reception; rx is re-checked mid start bit and a glitch returns to idle. Each data bit is sampled mid-bit. If the stop bit is 1, data is updated and valid pulses for one clock.

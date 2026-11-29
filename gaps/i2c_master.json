@@ -1,0 +1,59 @@
+{
+ "design": "i2c_master",
+ "candidates": 300,
+ "caught": 118,
+ "missed": 182,
+ "invalid": 1,
+ "missed_but_observable": 7,
+ "gaps": [
+  {
+   "hash": "d58a8119e7",
+   "operator": "blocking_assign",
+   "line": 199,
+   "first_diff_cycle": 300,
+   "code": "prer <= 16'hffff;"
+  },
+  {
+   "hash": "b637c375c2",
+   "operator": "blocking_assign",
+   "line": 201,
+   "first_diff_cycle": 1276,
+   "code": "txr  <=  8'h0;"
+  },
+  {
+   "hash": "46971553bc",
+   "operator": "blocking_assign",
+   "line": 202,
+   "first_diff_cycle": 1663,
+   "code": "sladr <=  DEFAULT_SLAVE_ADDR;"
+  },
+  {
+   "hash": "c086d71b96",
+   "operator": "blocking_assign",
+   "line": 211,
+   "first_diff_cycle": 53,
+   "code": "3'b111 : sladr       <=  wb_dat_i[6:0];"
+  },
+  {
+   "hash": "5c7fa23810",
+   "operator": "width_trunc",
+   "line": 211,
+   "first_diff_cycle": 195,
+   "code": "3'b111 : sladr       <=  wb_dat_i[6:0];"
+  },
+  {
+   "hash": "ae26960520",
+   "operator": "hex_off_by_one",
+   "line": 218,
+   "first_diff_cycle": 674,
+   "code": "cr <= 8'h0;"
+  },
+  {
+   "hash": "134800f2f1",
+   "operator": "blocking_assign",
+   "line": 1177,
+   "first_diff_cycle": 848,
+   "code": "else if (rst    ) busy <= 1'b0;"
+  }
+ ]
+}

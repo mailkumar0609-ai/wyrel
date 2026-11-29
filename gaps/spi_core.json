@@ -1,0 +1,17 @@
+{
+ "design": "spi_core",
+ "candidates": 300,
+ "caught": 168,
+ "missed": 132,
+ "invalid": 3,
+ "missed_but_observable": 1,
+ "gaps": [
+  {
+   "hash": "38dadab76e",
+   "operator": "bit_const_flip",
+   "line": 657,
+   "first_diff_cycle": 2861,
+   "code": "cnt <= #Tp !(|len) ? {1'b1, {`SPI_CHAR_LEN_BITS{1'b0}}} : {1'b0, len};"
+  }
+ ]
+}

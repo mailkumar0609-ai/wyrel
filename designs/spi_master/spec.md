@@ -1,0 +1,1 @@
+SPI master, mode 0 (sclk idle low, data sampled on rising sclk, changed on falling), 8 bits MSB first, sclk = clk/2. On start: cs_n goes low and mosi presents tx_data[7]. After 8 sclk cycles, cs_n returns high, rx_data holds the 8 bits sampled from miso, and done pulses for one clock.

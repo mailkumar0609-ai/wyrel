@@ -1,0 +1,11 @@
+# generated (rebuild with: python -m wyrel.tbgen designs && python -m wyrel.build)
+cache/
+tasks/
+tasks_verif/
+# local artefacts
+*.zip
+__pycache__/
+*.pyc
+log_*.txt
+/tmp/
+*.vcd
