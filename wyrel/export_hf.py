@@ -91,7 +91,7 @@ def card(s):
     return f"""---
 license: other
 license_name: mixed-see-licenses
-license_link: LICENSES.md
+license_link: https://huggingface.co/datasets/kumar0609/wyrel/blob/main/LICENSES.md
 pretty_name: Wyrel
 task_categories:
 - text-generation
