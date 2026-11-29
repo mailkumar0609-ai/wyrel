@@ -27,7 +27,7 @@ def _probe(job):
     import subprocess, tempfile
     with tempfile.TemporaryDirectory() as t:
         f = Path(t) / "m.v"
-        f.write_text(src)
+        f.write_text(src, encoding="utf-8")
         if subprocess.run(["iverilog", "-g2012", "-o", str(Path(t) / "a"), str(f)], capture_output=True).returncode:
             return -1
     return kill_cycle(golden, src)
@@ -35,9 +35,9 @@ def _probe(job):
 
 def report(design, designs_dir="designs", cache_dir="cache", jobs=None):
     d = Path(designs_dir) / design
-    cache = json.loads((Path(cache_dir) / f"{design}.json").read_text())
+    cache = json.loads((Path(cache_dir) / f"{design}.json").read_text(encoding="utf-8"))
     caught = {b["hash"] for b in cache["bugs"]}
-    golden = (d / "design.v").read_text()
+    golden = (d / "design.v").read_text(encoding="utf-8")
     missed, seen = [], set()
     for m in sample_mutants(generate_mutants(golden)):
         h = hashlib.sha1(m.source.encode()).hexdigest()[:10]
@@ -58,7 +58,7 @@ def report(design, designs_dir="designs", cache_dir="cache", jobs=None):
     out = {"design": design, "candidates": total, "caught": len(caught), "missed": len(missed),
            "invalid": invalid, "missed_but_observable": len(gaps), "gaps": sorted(gaps, key=lambda g: g["line"])}
     Path("gaps").mkdir(exist_ok=True)
-    Path(f"gaps/{design}.json").write_text(json.dumps(out, indent=1))
+    Path(f"gaps/{design}.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
     print(f"\n== {design}: {total} candidate bugs | caught by hidden test {len(caught)} | "
           f"missed {len(missed)} -> {len(gaps)} REAL (random testing sees a difference), "
           f"{invalid} do not compile, {len(missed) - len(gaps) - invalid} look harmless | "

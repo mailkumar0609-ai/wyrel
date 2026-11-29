@@ -126,7 +126,7 @@ class DebugTrack:
     @staticmethod
     def oracle(env):
         from .obfuscate import apply, build_mapping
-        g = (Path("designs") / env.task["design"] / "design.v").read_text()
+        g = (Path("designs") / env.task["design"] / "design.v").read_text(encoding="utf-8")
         return {"type": "submit", "source": apply(g, build_mapping(g, env.task["design"])) if env.task.get("renamed") else g}
 
     @staticmethod
@@ -149,7 +149,7 @@ class VerifTrack:
 
     @staticmethod
     def oracle(env):
-        return {"type": "submit", "testbench": (Path("designs") / env.task["design"] / "tb.v").read_text()}
+        return {"type": "submit", "testbench": (Path("designs") / env.task["design"] / "tb.v").read_text(encoding="utf-8")}
 
     @staticmethod
     def initial_answer(obs):
@@ -252,7 +252,7 @@ def balanced_sample(task_dir, task_ids, n, seed=7):
     rng = random.Random(seed)
     by_design = defaultdict(list)
     for t in task_ids:
-        info = json.loads((Path(task_dir) / f"{t}.json").read_text())
+        info = json.loads((Path(task_dir) / f"{t}.json").read_text(encoding="utf-8"))
         by_design[info["design"]].append((info.get("bug_operator", ""), info.get("difficulty", ""), t))
     queues = {}
     for d, items in by_design.items():
@@ -316,10 +316,10 @@ def main():
     env = make_env()
     task_ids = sorted(p.stem for p in env.tasks)
     if args.designs:
-        task_ids = [t for t in task_ids if json.loads((env.tasks[0].parent / f"{t}.json").read_text())["design"] in args.designs]
+        task_ids = [t for t in task_ids if json.loads((env.tasks[0].parent / f"{t}.json").read_text(encoding="utf-8"))["design"] in args.designs]
     if args.split != "all":
         if track is DebugTrack:
-            keep = set(json.loads(Path("release/split_ids.json").read_text())[f"debug_{args.split}"])
+            keep = set(json.loads(Path("release/split_ids.json").read_text(encoding="utf-8"))[f"debug_{args.split}"])
             task_ids = [t for t in task_ids if t in keep]
         else:
             os.environ["WYREL_VERIF_SPLIT"] = args.split      # read by VerifEnv to pick the bug subset
@@ -340,7 +340,7 @@ def main():
         name = run_name(args, model)
         path, tdir = out / f"{name}.jsonl", out / "transcripts" / name
         tdir.mkdir(parents=True, exist_ok=True)
-        done = {json.loads(l)["task_id"] for l in path.read_text().splitlines()} if path.exists() else set()
+        done = {json.loads(l)["task_id"] for l in path.read_text(encoding="utf-8").splitlines()} if path.exists() else set()
         todo = [t for t in task_ids if t not in done]
         lock, local = threading.Lock(), threading.local()
 
@@ -364,14 +364,14 @@ def main():
                    "bug_operator": env_.task.get("bug_operator", "verif"),
                    "difficulty": env_.task.get("difficulty", "mixed"), **res}
             with lock:
-                with path.open("a") as f:
+                with path.open("a", encoding="utf-8") as f:
                     f.write(json.dumps(row) + "\n")
-                (tdir / f"{tid}.json").write_text(json.dumps({"row": row, "messages": messages}, indent=1))
+                (tdir / f"{tid}.json").write_text(json.dumps({"row": row, "messages": messages}, indent=1), encoding="utf-8")
                 print(f"[{model}] {tid}: reward {res['reward']:.2f}  (run spend ${budget.spent:.2f})", flush=True)
 
         with ThreadPoolExecutor(max_workers=args.workers) as pool:
             list(pool.map(work, todo))
-        rows = [json.loads(l) for l in path.read_text().splitlines()] if path.exists() else []
+        rows = [json.loads(l) for l in path.read_text(encoding="utf-8").splitlines()] if path.exists() else []
         summarize([r for r in rows if r["task_id"] in set(task_ids)], model)
         if stop.is_set():
             break

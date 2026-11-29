@@ -27,7 +27,7 @@ class DebugEnv:
 
     def reset(self, task_id=None):
         path = (Path(self.tasks[0]).parent / f"{task_id}.json") if task_id else self.rng.choice(self.tasks)
-        self.task = json.loads(Path(path).read_text())
+        self.task = json.loads(Path(path).read_text(encoding="utf-8"))
         self.steps = 0
         return {
             "task_id": self.task["id"],
@@ -79,14 +79,14 @@ class DebugEnv:
     def _compile(src: str) -> str:
         with tempfile.TemporaryDirectory() as t:
             f = Path(t) / "d.v"
-            f.write_text(src)
+            f.write_text(src, encoding="utf-8")
             r = subprocess.run(["iverilog", "-g2012", "-o", str(Path(t) / "d.out"), str(f)],
-                               capture_output=True, text=True, timeout=20)
+                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20)
             return "OK" if r.returncode == 0 else r.stderr[-1500:]
 
     @staticmethod
     def _user_sim(src: str, tb: str) -> str:
         with tempfile.TemporaryDirectory() as t:
             tbf = Path(t) / "user_tb.v"
-            tbf.write_text(tb)
+            tbf.write_text(tb, encoding="utf-8")
             return simulate(src, tbf)["log"]

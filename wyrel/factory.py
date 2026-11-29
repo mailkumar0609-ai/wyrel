@@ -23,9 +23,9 @@ def build_tasks(designs_dir: Path, out_dir: Path) -> dict:
         old.unlink()
     stats = {}
     for d in sorted(p for p in designs_dir.iterdir() if p.is_dir()):
-        golden = (d / "design.v").read_text()
+        golden = (d / "design.v").read_text(encoding="utf-8")
         tb = d / "tb.v"
-        spec = (d / "spec.md").read_text() if (d / "spec.md").exists() else ""
+        spec = (d / "spec.md").read_text(encoding="utf-8") if (d / "spec.md").exists() else ""
         if not simulate(golden, tb)["passed"]:
             print(f"[skip] {d.name}: golden design fails its own testbench")
             continue
@@ -47,7 +47,7 @@ def build_tasks(designs_dir: Path, out_dir: Path) -> dict:
                     "bug_line": m.line,              # hidden from the model
                     "hidden_testbench": str(tb),     # hidden from the model
                 }
-                (out_dir / f"{task['id']}.json").write_text(json.dumps(task, indent=2))
+                (out_dir / f"{task['id']}.json").write_text(json.dumps(task, indent=2), encoding="utf-8")
                 kept += 1
         stats[d.name] = kept
         print(f"[ok]   {d.name}: {kept} valid tasks")

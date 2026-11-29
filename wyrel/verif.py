@@ -66,7 +66,7 @@ def _passes_trivial(src: str) -> bool:
     """Reject mutants that hang/crash on their own: those would be free points."""
     with tempfile.TemporaryDirectory() as t:
         p = Path(t) / "lazy_tb.v"
-        p.write_text(LAZY_TB)
+        p.write_text(LAZY_TB, encoding="utf-8")
         return simulate(src, p, timeout=SIM_TIMEOUT)["passed"]
 
 
@@ -77,7 +77,7 @@ def build_verif_tasks(designs_dir: Path, out_dir: Path) -> dict:
         old.unlink()
     stats = {}
     for d in sorted(p for p in designs_dir.iterdir() if p.is_dir()):
-        golden, tb = (d / "design.v").read_text(), d / "tb.v"
+        golden, tb = (d / "design.v").read_text(encoding="utf-8"), d / "tb.v"
         if not simulate(golden, tb)["passed"]:
             print(f"[skip] {d.name}: golden fails its testbench")
             continue
@@ -99,12 +99,12 @@ def build_verif_tasks(designs_dir: Path, out_dir: Path) -> dict:
             "design": d.name,
             "track": "verif",
             "module": re.search(r"module\s+(\w+)", golden).group(1),
-            "spec": (d / "spec.md").read_text() if (d / "spec.md").exists() else "",
+            "spec": (d / "spec.md").read_text(encoding="utf-8") if (d / "spec.md").exists() else "",
             "interface": _header(golden),
             "golden_source": golden,          # hidden from the model
             "hidden_mutants": mutants,        # hidden from the model
         }
-        (out_dir / f"{task['id']}.json").write_text(json.dumps(task, indent=2))
+        (out_dir / f"{task['id']}.json").write_text(json.dumps(task, indent=2), encoding="utf-8")
         stats[d.name] = len(mutants)
         lv = {k: sum(m["difficulty"] == k for m in mutants) for k in LEVELS}
         print(f"[ok]   {d.name}: {len(mutants)} hidden bugs  (easy {lv['easy']}, medium {lv['medium']}, hard {lv['hard']})")
@@ -121,7 +121,7 @@ class VerifEnv:
         self.min_level = LEVELS[min_difficulty]
         self.spec_only = spec_only
         self.budget_ns = budget_cycles * 10 if budget_cycles else None
-        self.tasks = [p for p in sorted(Path(tasks_dir).glob("*.json")) if self._bugs(json.loads(p.read_text()))]
+        self.tasks = [p for p in sorted(Path(tasks_dir).glob("*.json")) if self._bugs(json.loads(p.read_text(encoding="utf-8")))]
         if not self.tasks:
             raise RuntimeError("No tasks. Run: python -m wyrel.verif designs tasks_verif")
         self.rng = random.Random(seed)
@@ -131,14 +131,14 @@ class VerifEnv:
         bugs = [m for m in task["hidden_mutants"] if LEVELS[m.get("difficulty", "easy")] >= self.min_level]
         split = os.environ.get("WYREL_VERIF_SPLIT", "all")
         if split != "all" and Path("release/verif_split.json").exists():
-            private = set(json.loads(Path("release/verif_split.json").read_text()).get(task["id"], []))
+            private = set(json.loads(Path("release/verif_split.json").read_text(encoding="utf-8")).get(task["id"], []))
             in_private = lambda m: hashlib.sha1(m["source"].encode()).hexdigest()[:12] in private
             bugs = [m for m in bugs if in_private(m) == (split == "private")]
         return bugs
 
     def reset(self, task_id=None):
         path = (self.tasks[0].parent / f"{task_id}.json") if task_id else self.rng.choice(self.tasks)
-        self.task = json.loads(Path(path).read_text())
+        self.task = json.loads(Path(path).read_text(encoding="utf-8"))
         self.steps = 0
         return {
             "task_id": self.task["id"],
@@ -179,16 +179,16 @@ class VerifEnv:
     def _compile(self, tb_src):
         with tempfile.TemporaryDirectory() as t:
             d, p = Path(t) / "design.v", Path(t) / "user_tb.v"
-            d.write_text(self.task["golden_source"])
-            p.write_text(tb_src)
+            d.write_text(self.task["golden_source"], encoding="utf-8")
+            p.write_text(tb_src, encoding="utf-8")
             r = subprocess.run(["iverilog", "-g2012", "-o", str(Path(t) / "a.out"), str(d), str(p)],
-                               capture_output=True, text=True, timeout=SIM_TIMEOUT)
+                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=SIM_TIMEOUT)
             return "Compiles OK (not simulated)." if r.returncode == 0 else r.stderr[-2000:]
 
     def _run(self, design_src, tb_src):
         with tempfile.TemporaryDirectory() as t:
             p = Path(t) / "user_tb.v"
-            p.write_text(tb_src + self._budget_module())
+            p.write_text(tb_src + self._budget_module(), encoding="utf-8")
             r = simulate(design_src, p, timeout=SIM_TIMEOUT)
             if "WYREL_BUDGET_EXCEEDED" in r["log"] and r["log"].find("WYREL_BUDGET_EXCEEDED") < r["log"].find("WYREL_PASS") if "WYREL_PASS" in r["log"] else False:
                 r["passed"] = False

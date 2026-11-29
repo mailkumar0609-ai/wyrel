@@ -39,12 +39,12 @@ def main(tasks="tasks", verif="tasks_verif", designs="designs", out="release"):
     # ---- debug track
     by_design = defaultdict(list)
     for p in sorted(Path(tasks).glob("*.json")):
-        t = json.loads(p.read_text())
+        t = json.loads(p.read_text(encoding="utf-8"))
         by_design[t["design"]].append((t["id"], t))
     pub_dbg, priv_dbg = [], []
     for d, items in sorted(by_design.items()):
         pub, priv = split(items, f"debug-{d}")
-        tb = (Path(designs) / d / "tb.v").read_text()
+        tb = (Path(designs) / d / "tb.v").read_text(encoding="utf-8")
         for _, t in pub:
             pub_dbg.append({"id": t["id"], "design": d, "spec": t["spec"], "buggy_source": t["buggy_source"],
                             "bug_operator": t["bug_operator"], "difficulty": t["difficulty"],
@@ -54,7 +54,7 @@ def main(tasks="tasks", verif="tasks_verif", designs="designs", out="release"):
     # ---- verification track: split each design's hidden bugs
     pub_ver, priv_ver = [], []
     for p in sorted(Path(verif).glob("*.json")):
-        t = json.loads(p.read_text())
+        t = json.loads(p.read_text(encoding="utf-8"))
         bugs = [(f"{i:04d}", b) for i, b in enumerate(t["hidden_mutants"])]
         pub, priv = split(bugs, f"verif-{t['design']}")
         base = {k: t[k] for k in ("id", "design", "module", "spec", "interface", "golden_source")}
@@ -62,7 +62,7 @@ def main(tasks="tasks", verif="tasks_verif", designs="designs", out="release"):
         priv_ver.append({**base, "hidden_mutants": [b for _, b in priv]})
 
     def dump(path, rows):
-        with open(path, "w") as f:
+        with open(path, "w", encoding="utf-8") as f:
             for r in rows:
                 f.write(json.dumps(r) + "\n")
 
@@ -72,17 +72,17 @@ def main(tasks="tasks", verif="tasks_verif", designs="designs", out="release"):
     dump(out / "private" / "verification_private.jsonl", priv_ver)
     # which ids / bugs belong to which split, so the runner can evaluate on the held-out split only
     ids = {"debug_public": [r["id"] for r in pub_dbg], "debug_private": [t["id"] for t in priv_dbg]}
-    (out / "split_ids.json").write_text(json.dumps(ids))
+    (out / "split_ids.json").write_text(json.dumps(ids), encoding="utf-8")
     (out / "verif_split.json").write_text(json.dumps({r["id"]: [hashlib.sha1(b["source"].encode()).hexdigest()[:12]
-                                                       for b in r["hidden_mutants"]] for r in priv_ver}))
+                                                       for b in r["hidden_mutants"]] for r in priv_ver}), encoding="utf-8")
 
     levels = lambda rows: {lv: sum(b["difficulty"] == lv for r in rows for b in r["hidden_mutants"])
                            for lv in ("easy", "medium", "hard")}
     stats = {"public_debug": len(pub_dbg), "private_debug": len(priv_dbg),
              "public_verif_bugs": levels(pub_ver), "private_verif_bugs": levels(priv_ver),
              "designs": len(by_design)}
-    (out / "hf" / "README.md").write_text(card(stats))
-    (out / "hf" / "LICENSES.md").write_text(licences())
+    (out / "hf" / "README.md").write_text(card(stats), encoding="utf-8")
+    (out / "hf" / "LICENSES.md").write_text(licences(), encoding="utf-8")
     print(json.dumps(stats, indent=1))
 
 

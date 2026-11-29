@@ -9,11 +9,11 @@ def simulate(design_src: str, tb_path: Path, timeout: int = 20) -> dict:
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         dut = tmp / "design.v"
-        dut.write_text(design_src)
+        dut.write_text(design_src, encoding="utf-8")
         out = tmp / "sim.out"
         comp = subprocess.run(
             ["iverilog", "-g2012", "-o", str(out), str(dut), str(tb_path)],
-            capture_output=True, text=True, timeout=timeout,
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
         )
         if comp.returncode != 0:
             return {"compiled": False, "passed": False, "log": comp.stderr[-2000:]}

@@ -9,8 +9,8 @@ def run():
     env = DebugEnv("tasks", seed=0)
     n, ok = 0, 0
     for path in env.tasks:
-        task = json.loads(path.read_text())
-        golden = (Path("designs") / task["design"] / "design.v").read_text()
+        task = json.loads(path.read_text(encoding="utf-8"))
+        golden = (Path("designs") / task["design"] / "design.v").read_text(encoding="utf-8")
 
         env.reset(task["id"])
         _, r_fix, _, _ = env.step({"type": "submit", "source": golden})

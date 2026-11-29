@@ -33,13 +33,13 @@ def main():
 
     # 1, 2, 5: designs
     for d in designs:
-        g = (d / "design.v").read_text()
+        g = (d / "design.v").read_text(encoding="utf-8")
         if not simulate(g, d / "tb.v", timeout=180)["passed"]:
             problems.append(f"{d.name}: correct design FAILS its hidden testbench")
         if kill_cycle(g, g) is not None:
             problems.append(f"{d.name}: self-comparison reports a difference (false alarm)")
         spec = d / "spec.md"
-        if not spec.exists() or len(spec.read_text().split()) < 20:
+        if not spec.exists() or len(spec.read_text(encoding="utf-8").split()) < 20:
             problems.append(f"{d.name}: spec missing or too short")
     print(f"[1,2,5] {len(designs)} designs checked")
 
@@ -50,8 +50,8 @@ def main():
         by_design[p.stem.split("-")[0]].append(p)
     picked = [p for ps in by_design.values() for p in (ps if full else random.Random(0).sample(ps, min(4, len(ps))))]
     for p in picked:
-        task = json.loads(p.read_text())
-        golden = (Path("designs") / task["design"] / "design.v").read_text()
+        task = json.loads(p.read_text(encoding="utf-8"))
+        golden = (Path("designs") / task["design"] / "design.v").read_text(encoding="utf-8")
         env.reset(task["id"])
         r_fix = env.step({"type": "submit", "source": golden})[1]
         env.reset(task["id"])
@@ -70,7 +70,7 @@ def main():
     venv = VerifEnv("tasks_verif")
     for p in venv.tasks:
         venv.reset(p.stem)
-        ours = (Path("designs") / venv.task["design"] / "tb.v").read_text()
+        ours = (Path("designs") / venv.task["design"] / "tb.v").read_text(encoding="utf-8")
         r = (venv.score(ours)[0], venv.score(LAZY)[0], venv.score(ALARM)[0])
         if r != (1.0, 0.0, 0.0):
             problems.append(f"verif task {p.stem}: ours={r[0]} lazy={r[1]} alarm={r[2]}")

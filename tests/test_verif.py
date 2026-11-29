@@ -16,7 +16,7 @@ def run():
     ok = 0
     for path in env.tasks:
         env.reset(path.stem)
-        ours = (Path("designs") / env.task["design"] / "tb.v").read_text()
+        ours = (Path("designs") / env.task["design"] / "tb.v").read_text(encoding="utf-8")
         r_ours, _ = env.score(ours)
         r_lazy, _ = env.score(LAZY)
         r_alarm, _ = env.score(ALARM)
@@ -31,7 +31,7 @@ def run():
     benv = VerifEnv("tasks_verif", spec_only=True, budget_cycles=500)
     benv.reset("verif-counter")
     hang = "`timescale 1ns/1ps\nmodule tb; reg clk=0; always #5 clk=~clk; endmodule"
-    quick = (Path("designs") / "counter" / "tb.v").read_text()
+    quick = (Path("designs") / "counter" / "tb.v").read_text(encoding="utf-8")
     r_hang, _ = benv.score(hang)
     r_quick, _ = benv.score(quick)
     obs = benv.step({"type": "simulate", "testbench": quick})[0]["result"]

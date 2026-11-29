@@ -89,7 +89,7 @@ def check(designs_dir="designs"):
     from .sim import simulate
     bad = []
     for d in sorted(p for p in Path(designs_dir).iterdir() if (p / "design.v").exists()):
-        g = (d / "design.v").read_text()
+        g = (d / "design.v").read_text(encoding="utf-8")
         o = apply(g, build_mapping(g, d.name))
         ok = simulate(o, d / "tb.v", timeout=300)["passed"] and kill_cycle(g, o) is None
         print(f"{'ok ' if ok else 'BAD'} {d.name:15} {len(build_mapping(g, d.name)):4} identifiers renamed", flush=True)

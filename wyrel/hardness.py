@@ -135,7 +135,7 @@ def kill_cycle(golden: str, mutant: str, cycles=RANDOM_CYCLES):
     for seed in SEEDS:
         with tempfile.TemporaryDirectory() as t:
             tb = Path(t) / "diff_tb.v"
-            tb.write_text(_diff_tb(name, ports, cycles, seed))
+            tb.write_text(_diff_tb(name, ports, cycles, seed), encoding="utf-8")
             r = simulate(renamed + "\n" + mutant, tb, timeout=30)
         m = re.search(r"WYREL_FAIL at (\d+)", r["log"])
         if m:

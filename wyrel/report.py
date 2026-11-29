@@ -24,7 +24,7 @@ def load(dirs):
                 continue
             setting = m.group(1) + m.group(2)
             model = re.sub(r"_(free|beta|extended)$", r":\1", m.group(3).replace("_", "/", 1))
-            rows = [json.loads(l) for l in f.read_text().splitlines() if l.strip()]
+            rows = [json.loads(l) for l in f.read_text(encoding="utf-8").splitlines() if l.strip()]
             if rows and model != "oracle":
                 runs[setting][model] = rows
     return runs
@@ -91,8 +91,8 @@ def main():
     dirs = sys.argv[1:] or ["results"]
     md, page = build(load(dirs))
     Path("reports").mkdir(exist_ok=True)
-    Path("reports/leaderboard.md").write_text(md)
-    Path("reports/leaderboard.html").write_text(page)
+    Path("reports/leaderboard.md").write_text(md, encoding="utf-8")
+    Path("reports/leaderboard.html").write_text(page, encoding="utf-8")
     print(md)
 
 

@@ -60,10 +60,10 @@ def analyze_design(d: Path, pool, cache_dir: Path, force=False):
     cache_file = cache_dir / f"{d.name}.json"
     key = _key(d)
     if not force and cache_file.exists():
-        cached = json.loads(cache_file.read_text())
+        cached = json.loads(cache_file.read_text(encoding="utf-8"))
         if cached.get("key") == key:
             return cached, True
-    golden, tb = (d / "design.v").read_text(), str(d / "tb.v")
+    golden, tb = (d / "design.v").read_text(encoding="utf-8"), str(d / "tb.v")
     t0 = time.time()
     ok = simulate(golden, Path(tb), timeout=600)["passed"]
     timeout = max(5, 4 * (time.time() - t0))      # a bug that runs 4x longer than the correct design is a hang
@@ -81,13 +81,13 @@ def analyze_design(d: Path, pool, cache_dir: Path, force=False):
                 for (h, m), r in zip(cands, recs) if r["caught"]]
         result = {"key": key, "golden_pass": True, "candidates": len(cands), "bugs": bugs}
     cache_dir.mkdir(exist_ok=True)
-    cache_file.write_text(json.dumps(result))
+    cache_file.write_text(json.dumps(result), encoding="utf-8")
     return result, False
 
 
 def write_tasks(d: Path, result: dict, debug_out: Path, verif_out: Path, rename=True):
-    golden = (d / "design.v").read_text()
-    spec = (d / "spec.md").read_text() if (d / "spec.md").exists() else ""
+    golden = (d / "design.v").read_text(encoding="utf-8")
+    spec = (d / "spec.md").read_text(encoding="utf-8") if (d / "spec.md").exists() else ""
     mapping = build_mapping(golden, d.name) if rename else {}
     for b in result["bugs"]:
         # the model sees a behaviour-identical version with internal names changed (anti-memorization)
@@ -96,14 +96,14 @@ def write_tasks(d: Path, result: dict, debug_out: Path, verif_out: Path, rename=
                 "spec": spec, "buggy_source": shown, "renamed": rename,
                 "bug_operator": b["operator"], "bug_line": b["line"],
                 "difficulty": b["difficulty"] or "n/a", "hidden_testbench": str(d / "tb.v")}
-        (debug_out / f"{task['id']}.json").write_text(json.dumps(task, indent=2))
+        (debug_out / f"{task['id']}.json").write_text(json.dumps(task, indent=2), encoding="utf-8")
     verif = [{"operator": b["operator"], "line": b["line"], "source": b["source"], "difficulty": b["difficulty"]}
              for b in result["bugs"] if b["verif_ok"]]
     if len(verif) >= 3:
         task = {"id": f"verif-{d.name}", "design": d.name, "track": "verif",
                 "module": re.search(r"module\s+(\w+)", golden).group(1), "spec": spec,
                 "interface": _header(golden), "golden_source": golden, "hidden_mutants": verif}
-        (verif_out / f"{task['id']}.json").write_text(json.dumps(task, indent=2))
+        (verif_out / f"{task['id']}.json").write_text(json.dumps(task, indent=2), encoding="utf-8")
     return len(result["bugs"]), verif
 
 
