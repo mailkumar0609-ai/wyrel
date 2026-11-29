@@ -9,6 +9,7 @@ Build tasks:  python -m wyrel.verif designs tasks_verif
 """
 import hashlib
 import json
+import os
 import random
 import re
 import subprocess
@@ -127,7 +128,13 @@ class VerifEnv:
         self.task, self.steps = None, 0
 
     def _bugs(self, task):
-        return [m for m in task["hidden_mutants"] if LEVELS[m.get("difficulty", "easy")] >= self.min_level]
+        bugs = [m for m in task["hidden_mutants"] if LEVELS[m.get("difficulty", "easy")] >= self.min_level]
+        split = os.environ.get("WYREL_VERIF_SPLIT", "all")
+        if split != "all" and Path("release/verif_split.json").exists():
+            private = set(json.loads(Path("release/verif_split.json").read_text()).get(task["id"], []))
+            in_private = lambda m: hashlib.sha1(m["source"].encode()).hexdigest()[:12] in private
+            bugs = [m for m in bugs if in_private(m) == (split == "private")]
+        return bugs
 
     def reset(self, task_id=None):
         path = (self.tasks[0].parent / f"{task_id}.json") if task_id else self.rng.choice(self.tasks)

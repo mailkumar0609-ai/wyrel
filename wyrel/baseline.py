@@ -275,7 +275,7 @@ def balanced_sample(task_dir, task_ids, n, seed=7):
 
 
 def run_name(args, model):
-    parts = [args.track]
+    parts = [args.track] + ([args.split] if getattr(args, "split", "all") != "all" else [])
     if args.track == "verif":
         if args.difficulty != "easy":
             parts.append(args.difficulty)
@@ -299,6 +299,8 @@ def main():
                     help="verif: score only against bugs at least this hard")
     ap.add_argument("--spec-only", action="store_true", help="verif: no running the testbench on the real design")
     ap.add_argument("--budget-cycles", type=int, default=0, help="verif: testbench must finish within N cycles")
+    ap.add_argument("--split", choices=["all", "public", "private"], default="all",
+                    help="evaluate on the public or held-out private split (needs python -m wyrel.export_hf)")
     ap.add_argument("--out", default="results")
     ap.add_argument("--workers", type=int, default=3, help="tasks run in parallel")
     ap.add_argument("--max-usd", type=float, default=0.0, help="stop when this much has been spent (0 = no cap)")
@@ -315,6 +317,12 @@ def main():
     task_ids = sorted(p.stem for p in env.tasks)
     if args.designs:
         task_ids = [t for t in task_ids if json.loads((env.tasks[0].parent / f"{t}.json").read_text())["design"] in args.designs]
+    if args.split != "all":
+        if track is DebugTrack:
+            keep = set(json.loads(Path("release/split_ids.json").read_text())[f"debug_{args.split}"])
+            task_ids = [t for t in task_ids if t in keep]
+        else:
+            os.environ["WYREL_VERIF_SPLIT"] = args.split      # read by VerifEnv to pick the bug subset
     if args.sample:
         task_ids = balanced_sample(env.tasks[0].parent, task_ids, args.sample)
     if args.limit:
