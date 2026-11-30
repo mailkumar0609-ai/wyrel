@@ -112,6 +112,8 @@ def rows(out, pattern):
 def main():
     global PORT
     srv = ThreadingHTTPServer(("127.0.0.1", 0), Fake)
+    # a run that stops early (spending cap, 402) closes connections still in flight; that is expected
+    srv.handle_error = lambda request, address: None
     PORT = srv.server_address[1]
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     out = "results_rehearsal"
