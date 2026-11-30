@@ -112,15 +112,35 @@ def build_verif_tasks(designs_dir: Path, out_dir: Path) -> dict:
 
 
 # --------------------------------------------------------------------------- environment
+def auto_budget(task):
+    """1.5x our reference testbench's length, rounded up to 1,000 cycles, never below 5,000."""
+    ref = task.get("ref_cycles")
+    if not ref:
+        raise RuntimeError(f"{task['id']} has no ref_cycles: rebuild with python -m wyrel.build")
+    return max(5000, -(-int(ref * 1.5) // 1000) * 1000)
+
+
+def reference_testbench(task, designs_dir="designs"):
+    """Our hidden testbench plus a watchdog that reports FAIL at 1.2x its normal length, so bugs that
+    make the design stall are caught inside the auto budget (1.5x). Used to prove every bug is catchable."""
+    tb = (Path(designs_dir) / task["design"] / "tb.v").read_text(encoding="utf-8")
+    limit_ns = int(task["ref_cycles"] * 1.2 + 10) * 10
+    return tb + ("\n`timescale 1ns/1ps\nmodule wyrel_watchdog; initial begin #%d; "
+                 "$display(\"WYREL_FAIL: watchdog\"); $finish; end endmodule\n" % limit_ns)
+
+
 class VerifEnv:
     def __init__(self, tasks_dir="tasks_verif", seed=None, min_difficulty="easy",
                  spec_only=False, budget_cycles=None):
         """min_difficulty: score only against bugs at least this hard (easy = all bugs).
         spec_only:      the model may compile its testbench but never run it on the real design.
-        budget_cycles:  the testbench must finish within this many 10 ns clock cycles."""
+        budget_cycles:  the testbench must finish within this many 10 ns clock cycles, or "auto":
+                        per design, 1.5x the length of our reference testbench (at least 5,000), so every
+                        hidden bug is provably catchable within the budget."""
         self.min_level = LEVELS[min_difficulty]
         self.spec_only = spec_only
-        self.budget_ns = budget_cycles * 10 if budget_cycles else None
+        self.budget_cycles = budget_cycles
+        self.budget_ns = budget_cycles * 10 if isinstance(budget_cycles, int) and budget_cycles else None
         self.tasks = [p for p in sorted(Path(tasks_dir).glob("*.json")) if self._bugs(json.loads(p.read_text(encoding="utf-8")))]
         if not self.tasks:
             raise RuntimeError("No tasks. Run: python -m wyrel.verif designs tasks_verif")
@@ -130,7 +150,9 @@ class VerifEnv:
     def _bugs(self, task):
         bugs = [m for m in task["hidden_mutants"] if LEVELS[m.get("difficulty", "easy")] >= self.min_level]
         split = os.environ.get("WYREL_VERIF_SPLIT", "all")
-        if split != "all" and Path("release/verif_split.json").exists():
+        if split != "all":
+            if not Path("release/verif_split.json").exists():
+                raise FileNotFoundError("release/verif_split.json missing: run python -m wyrel.export_hf first")
             private = set(json.loads(Path("release/verif_split.json").read_text(encoding="utf-8")).get(task["id"], []))
             in_private = lambda m: hashlib.sha1(m["source"].encode()).hexdigest()[:12] in private
             bugs = [m for m in bugs if in_private(m) == (split == "private")]
@@ -140,6 +162,8 @@ class VerifEnv:
         path = (self.tasks[0].parent / f"{task_id}.json") if task_id else self.rng.choice(self.tasks)
         self.task = json.loads(Path(path).read_text(encoding="utf-8"))
         self.steps = 0
+        if self.budget_cycles == "auto":
+            self.budget_ns = auto_budget(self.task) * 10
         return {
             "task_id": self.task["id"],
             "instructions": self._instructions(),

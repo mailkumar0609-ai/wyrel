@@ -102,7 +102,8 @@ def write_tasks(d: Path, result: dict, debug_out: Path, verif_out: Path, rename=
     if len(verif) >= 3:
         task = {"id": f"verif-{d.name}", "design": d.name, "track": "verif",
                 "module": re.search(r"module\s+(\w+)", golden).group(1), "spec": spec,
-                "interface": _header(golden), "golden_source": golden, "hidden_mutants": verif}
+                "interface": _header(golden), "golden_source": golden, "hidden_mutants": verif,
+                "ref_cycles": sim.ref_cycles(golden, d / "tb.v")}
         (verif_out / f"{task['id']}.json").write_text(json.dumps(task, indent=2), encoding="utf-8")
     return len(result["bugs"]), verif
 

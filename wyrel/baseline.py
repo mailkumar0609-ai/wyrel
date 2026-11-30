@@ -35,6 +35,7 @@ MODELS_URL = os.environ.get("WYREL_MODELS_URL", "https://openrouter.ai/api/v1/mo
 API_KEY_ENV = os.environ.get("WYREL_API_KEY_ENV", "OPENROUTER_API_KEY")
 MAX_OUTPUT_TOKENS = int(os.environ.get("WYREL_MAX_OUTPUT_TOKENS", 24000))
 REASONING_TOKENS = int(os.environ.get("WYREL_REASONING_TOKENS", 10000))   # cap on hidden "thinking", leaves room for the answer
+RETRY_BASE = float(os.environ.get("WYREL_RETRY_BASE", 4))     # seconds; tests set it small
 DEBUG_TURNS = 6
 
 SYSTEM_DEBUG = """You are an expert hardware design engineer. You will be given a Verilog design that contains exactly one bug, plus its specification.
@@ -55,16 +56,23 @@ class StopRun(Exception):
 
 
 class Budget:
+    """Spending cap shared by all workers. Counts calls still in flight at the most expensive
+    price seen so far, so parallel workers cannot overshoot the cap by much."""
     def __init__(self, max_usd):
         self.max_usd, self.spent, self.lock = max_usd, 0.0, threading.Lock()
+        self.in_flight, self.max_call = 0, 0.0
 
-    def check(self):
-        if self.max_usd and self.spent >= self.max_usd:
-            raise StopRun(f"spending cap ${self.max_usd:.2f} reached (spent ${self.spent:.2f})")
+    def start(self):
+        with self.lock:
+            if self.max_usd and self.spent + (self.in_flight + 1) * self.max_call >= self.max_usd:
+                raise StopRun(f"spending cap ${self.max_usd:.2f} reached (spent ${self.spent:.2f})")
+            self.in_flight += 1
 
     def add(self, usd):
         with self.lock:
+            self.in_flight -= 1
             self.spent += usd or 0.0
+            self.max_call = max(self.max_call, usd or 0.0)
 
 
 # --------------------------------------------------------------------------- model client
@@ -72,13 +80,23 @@ def call_api(model, messages, budget, retries=6):
     key = os.environ.get(API_KEY_ENV)
     if not key:
         raise StopRun(f"Set {API_KEY_ENV} first.")
-    budget.check()
     body = json.dumps({"model": model, "messages": messages, "temperature": 0.0,
                        "max_tokens": MAX_OUTPUT_TOKENS, "usage": {"include": True},
                        "reasoning": {"max_tokens": REASONING_TOKENS, "exclude": True}}).encode()
     req = urllib.request.Request(API_URL, data=body, headers={
         "Authorization": f"Bearer {key}", "Content-Type": "application/json",
         "HTTP-Referer": "https://wyrel.tech", "X-Title": "Wyrel baseline"})
+    budget.start()
+    cost = 0.0
+    try:
+        content, usage = _request(req, retries)
+        cost = usage.get("cost") or 0.0
+        return content, usage
+    finally:
+        budget.add(cost)
+
+
+def _request(req, retries):
     for attempt in range(retries):
         try:
             with urllib.request.urlopen(req, timeout=300) as r:
@@ -86,7 +104,6 @@ def call_api(model, messages, budget, retries=6):
             if "error" in data and not data.get("choices"):
                 raise RuntimeError(f"API error: {data['error']}")
             usage = data.get("usage", {}) or {}
-            budget.add(usage.get("cost"))
             choice = data["choices"][0]
             usage["truncated"] = choice.get("finish_reason") == "length"
             return choice["message"].get("content") or "", usage
@@ -100,7 +117,7 @@ def call_api(model, messages, budget, retries=6):
         except (urllib.error.URLError, TimeoutError, ConnectionError):
             if attempt == retries - 1:
                 raise
-        time.sleep(min(60, 4 * 2 ** attempt))    # 4, 8, 16, 32, 60 s
+        time.sleep(min(60, RETRY_BASE * 2 ** attempt))    # 4, 8, 16, 32, 60 s by default
 
 
 def parse_action(text):
@@ -149,7 +166,8 @@ class VerifTrack:
 
     @staticmethod
     def oracle(env):
-        return {"type": "submit", "testbench": (Path("designs") / env.task["design"] / "tb.v").read_text(encoding="utf-8")}
+        from .verif import reference_testbench
+        return {"type": "submit", "testbench": reference_testbench(env.task)}
 
     @staticmethod
     def initial_answer(obs):
@@ -281,7 +299,7 @@ def run_name(args, model):
             parts.append(args.difficulty)
         if args.spec_only:
             parts.append("speconly")
-        if args.budget_cycles:
+        if args.budget_cycles not in ("0", 0, None):
             parts.append(f"budget{args.budget_cycles}")
     return "_".join(parts) + "_" + re.sub(r"[^\w.-]", "_", model)
 
@@ -298,7 +316,8 @@ def main():
     ap.add_argument("--difficulty", choices=["easy", "medium", "hard"], default="easy",
                     help="verif: score only against bugs at least this hard")
     ap.add_argument("--spec-only", action="store_true", help="verif: no running the testbench on the real design")
-    ap.add_argument("--budget-cycles", type=int, default=0, help="verif: testbench must finish within N cycles")
+    ap.add_argument("--budget-cycles", default="0",
+                    help="verif: testbench must finish within N cycles, or 'auto' (1.5x our reference testbench per design)")
     ap.add_argument("--split", choices=["all", "public", "private"], default="all",
                     help="evaluate on the public or held-out private split (needs python -m wyrel.export_hf)")
     ap.add_argument("--out", default="results")
@@ -310,7 +329,8 @@ def main():
     track = VerifTrack if args.track == "verif" else DebugTrack
     if track is VerifTrack:
         make_env = lambda: VerifEnv(args.tasks or "tasks_verif", min_difficulty=args.difficulty,
-                                    spec_only=args.spec_only, budget_cycles=args.budget_cycles or None)
+                                    spec_only=args.spec_only,
+                                    budget_cycles="auto" if args.budget_cycles == "auto" else (int(args.budget_cycles) or None))
     else:
         make_env = lambda: DebugEnv(args.tasks or "tasks")
     env = make_env()
@@ -318,6 +338,9 @@ def main():
     if args.designs:
         task_ids = [t for t in task_ids if json.loads((env.tasks[0].parent / f"{t}.json").read_text(encoding="utf-8"))["design"] in args.designs]
     if args.split != "all":
+        need = Path("release/split_ids.json" if track is DebugTrack else "release/verif_split.json")
+        if not need.exists():
+            raise SystemExit(f"{need} not found: run  python -m wyrel.export_hf  first")
         if track is DebugTrack:
             keep = set(json.loads(Path("release/split_ids.json").read_text(encoding="utf-8"))[f"debug_{args.split}"])
             task_ids = [t for t in task_ids if t in keep]

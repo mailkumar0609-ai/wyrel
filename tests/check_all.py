@@ -9,6 +9,7 @@ Checks:
   3. debug tasks:  correct fix (original and renamed) -> 1.0, buggy code -> < 1.0, changed interface -> 0.0
   4. verif tasks:  our own testbench -> 1.0, always-PASS testbench -> 0.0, always-FAIL testbench -> 0.0
   5. every spec exists and is non-trivial
+  6. leaderboard setting (hard bugs, spec-only, auto budget): our testbench with a watchdog -> 1.0 (every bug catchable in budget)
 """
 import json
 import random
@@ -20,7 +21,7 @@ from wyrel.env import DebugEnv
 from wyrel.hardness import kill_cycle
 from wyrel.obfuscate import apply, build_mapping
 from wyrel.sim import simulate
-from wyrel.verif import VerifEnv
+from wyrel.verif import VerifEnv, reference_testbench
 
 LAZY = 'module tb; initial begin $display("WYREL_PASS"); $finish; end endmodule'
 ALARM = 'module tb; initial begin $display("WYREL_FAIL"); $finish; end endmodule'
@@ -75,6 +76,19 @@ def main():
         if r != (1.0, 0.0, 0.0):
             problems.append(f"verif task {p.stem}: ours={r[0]} lazy={r[1]} alarm={r[2]}")
     print(f"[4] {len(venv.tasks)} verification tasks checked")
+
+    # 6: leaderboard setting (hard bugs, spec-only, auto budget): our testbench still catches every bug in budget
+    try:
+        henv = VerifEnv("tasks_verif", min_difficulty="hard", spec_only=True, budget_cycles="auto")
+    except RuntimeError:
+        henv = None
+    for p in (henv.tasks if henv else []):
+        henv.reset(p.stem)
+        ours = reference_testbench(henv.task)
+        r = henv.score(ours)[0]
+        if r != 1.0:
+            problems.append(f"verif task {p.stem}: our testbench scores {r} under the auto budget")
+    print(f"[6] {len(henv.tasks) if henv else 0} verification tasks checked in the leaderboard setting")
 
     print("\nALL CHECKS PASSED" if not problems else "\nPROBLEMS:\n  " + "\n  ".join(problems))
     sys.exit(1 if problems else 0)

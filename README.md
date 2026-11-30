@@ -38,7 +38,8 @@ python -m wyrel.report                 # leaderboard -> reports/leaderboard.md /
 - `--estimate` prints the expected cost and spends nothing. `--max-usd` is a hard spending cap.
 - Out of credit or a bad key stops the run immediately; re-running resumes where it stopped.
 - Every episode's full transcript is saved under `results/transcripts/` for analysis.
-- Useful filters: `--designs uart16550 spi_core`, `--difficulty hard`, `--budget-cycles 5000`, `--limit 50`.
+- Before spending credit: `python -m tests.check_all` (harness health) and `python -m tests.test_paid_run` (dress rehearsal against a fake API, costs nothing).
+- Useful filters: `--designs uart16550 spi_core`, `--difficulty hard`, `--budget-cycles auto` (per design: 1.5x our reference testbench, so every bug is provably catchable; or a fixed number like `5000`), `--limit 50`.
 - `--sample 40` picks a balanced, fixed subset (every design, mixed bug types and difficulty): the cheap way
   to compare models. The leaderboard shows scores broken down by easy / medium / hard.
 - Reasoning ("thinking") is capped at 10,000 tokens per reply so an answer always fits
