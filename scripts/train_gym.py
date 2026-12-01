@@ -65,6 +65,13 @@ def evaluate(model, tok, rows, max_new, batch, label):
     return res
 
 
+T0 = time.time()
+
+
+def hours_used():
+    return (time.time() - T0) / 3600
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default=None, help="default Qwen/Qwen2.5-Coder-1.5B-Instruct")
@@ -76,6 +83,8 @@ def main():
     ap.add_argument("--sft-epochs", type=float, default=2, help="warm-up epochs on verified fixes (0 = skip)")
     ap.add_argument("--max-chars", type=int, default=6000, help="skip tasks whose spec+design is longer")
     ap.add_argument("--name", default=None)
+    ap.add_argument("--max-hours", type=float, default=0,
+                    help="stop RL early so the whole script ends within this many hours (Kaggle: 12 h limit)")
     ap.add_argument("--resume", action="store_true")
     ap.add_argument("--skip-base-eval", action="store_true")
     ap.add_argument("--smoke", action="store_true", help="tiny model, 2 steps, 4 eval tasks")
@@ -109,7 +118,9 @@ def main():
     # 1. base model
     if "before" not in results and not a.skip_base_eval:
         base = AutoModelForCausalLM.from_pretrained(a.model, dtype=dtype).to("cuda" if cuda else "cpu")
+        t = time.time()
         results["before"] = evaluate(base, tok, ev, a.max_new, 8 if cuda else 2, "before")
+        results["eval_hours"] = (time.time() - t) / 3600
         results_path.write_text(json.dumps(results, indent=1))
         del base
         torch.cuda.empty_cache() if cuda else None
@@ -163,10 +174,24 @@ def main():
             train_dataset=Dataset.from_list(train).shuffle(seed=0), processing_class=tok,
             peft_config=lora,
         )
+        from transformers import TrainerCallback
+
+        class TimeLimit(TrainerCallback):
+            """Stop RL with enough time left for the final scoring (about 1.2x the base scoring time)."""
+            def on_step_end(self, args, state, control, **kw):
+                reserve = 1.2 * results.get("eval_hours", 0.5) + 0.15
+                if a.max_hours and hours_used() > a.max_hours - reserve:
+                    print(f"time limit: stopping RL at step {state.global_step} ({hours_used():.1f} h used)", flush=True)
+                    control.should_training_stop = True
+                if state.global_step % 5 == 0:
+                    print(f"RL step {state.global_step}/{a.steps}, {hours_used():.1f} h used", flush=True)
+
+        trainer.add_callback(TimeLimit())
         ckpts = sorted((out / "ckpt").glob("checkpoint-*"), key=lambda p: int(p.name.split("-")[1]))
         trainer.train(resume_from_checkpoint=str(ckpts[-1]) if a.resume and ckpts else None)
         trainer.save_model(str(adapter))
         results["train_log"] = [h for h in trainer.state.log_history if "reward" in h]
+        results["rl_steps_done"] = trainer.state.global_step
         results_path.write_text(json.dumps(results, indent=1))
         del trainer
         torch.cuda.empty_cache() if cuda else None
