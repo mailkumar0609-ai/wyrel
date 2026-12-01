@@ -7,10 +7,12 @@ One-time setup on your PC:
 Run (from the wyrel folder):
     modal run scripts/modal_train.py                                    # Qwen2.5-Coder-7B on an A100
     modal run scripts/modal_train.py --model Qwen/Qwen2.5-Coder-3B-Instruct --steps 300
+    modal run scripts/modal_train.py --model Qwen/Qwen2.5-Coder-14B-Instruct --gpu A100-80GB --steps 150
     modal run scripts/modal_train.py --resume                           # continue after an interruption
 
 Step 1 builds the tasks on cheap CPUs (no GPU time spent), step 2 trains on one A100, and
-results.json is downloaded to runs/<model>/ on your PC. Expected cost for 7B: roughly $5-10 of credit.
+results.json is downloaded to runs/<model>/ on your PC. Rough cost: 7B about $5-10 on an A100-40GB,
+14B about $15-25 on an A100-80GB (both inside the free $30 monthly credit).
 """
 from pathlib import Path
 
@@ -72,9 +74,9 @@ def train(model: str, steps: int, eval_n: int, resume: bool, extra: str = ""):
 
 @app.local_entrypoint()
 def main(model: str = "Qwen/Qwen2.5-Coder-7B-Instruct", steps: int = 250, eval_n: int = 100,
-         resume: bool = False, rebuild: bool = False, extra: str = ""):
+         resume: bool = False, rebuild: bool = False, extra: str = "", gpu: str = "A100-40GB"):
     build_tasks.remote(force=rebuild)
-    results = train.remote(model, steps, eval_n, resume, extra)
+    results = train.with_options(gpu=gpu).remote(model, steps, eval_n, resume, extra)
     out = Path("runs") / model.split("/")[-1]
     out.mkdir(parents=True, exist_ok=True)
     (out / "results.json").write_text(results, encoding="utf-8")
