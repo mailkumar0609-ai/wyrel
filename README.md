@@ -71,3 +71,14 @@ against a private copy of the correct design). Optional `tb_extra.v` holds helpe
 
 The OpenCores designs keep their original copyright and licence notices (free use and redistribution
 provided the notice is retained). Everything else is original to Wyrel.
+
+## Training gym (RL on Wyrel)
+
+`wyrel/gym.py` turns the debugging track into a one-shot RL task for open models: the prompt is the spec plus the
+numbered buggy design, the answer is `LINE <n>` plus the corrected line, and the reward comes from the hidden
+testbench (1.0 solved, 0.3 right line, 0.02 well-formed edit). It plugs straight into TRL's `GRPOTrainer`
+(`reward_funcs=wyrel.gym.trl_reward`).
+
+`scripts/train_gym.py` scores a base model on held-out private tasks, warms it up on Wyrel's verified fixes for
+the public tasks, trains it with GRPO, and scores it again. `notebooks/wyrel_train_kaggle.ipynb` runs all of it
+on a free Kaggle T4.

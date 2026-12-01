@@ -10,3 +10,4 @@ log_*.txt
 /tmp/
 *.vcd
 release/
+runs/
