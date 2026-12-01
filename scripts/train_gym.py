@@ -99,7 +99,8 @@ def main():
     tok = AutoTokenizer.from_pretrained(a.model)
     if tok.pad_token is None:
         tok.pad_token = tok.eos_token
-    dtype = torch.float16 if cuda else torch.float32
+    bf16 = cuda and torch.cuda.is_bf16_supported()          # A100/H100/L4: bf16; T4/P100: fp16
+    dtype = torch.bfloat16 if bf16 else (torch.float16 if cuda else torch.float32)
     ev = eval_rows(a.eval_n, a.max_chars)
     train = load_dataset_rows("public", max_chars=a.max_chars)
     print(f"model {a.model} | train on {len(train)} public tasks | evaluate on {len(ev)} private tasks | "
@@ -128,7 +129,7 @@ def main():
                 model=a.model, train_dataset=Dataset.from_list(sft_rows).shuffle(seed=0), processing_class=tok,
                 args=SFTConfig(output_dir=str(out / "sft_ckpt"), num_train_epochs=a.sft_epochs, learning_rate=1e-4,
                                per_device_train_batch_size=2, gradient_accumulation_steps=4, max_length=2560,
-                               fp16=cuda, bf16=False, gradient_checkpointing=cuda, logging_steps=5,
+                               fp16=cuda and not bf16, bf16=bf16, gradient_checkpointing=cuda, logging_steps=5,
                                save_strategy="no", report_to="none", use_cpu=not cuda),
                 peft_config=lora)
             st.train()
@@ -152,7 +153,7 @@ def main():
             output_dir=str(out / "ckpt"), max_steps=a.steps, learning_rate=a.lr,
             per_device_train_batch_size=max(1, a.generations // 2), gradient_accumulation_steps=4,
             num_generations=a.generations, max_completion_length=a.max_new, temperature=0.9,
-            beta=0.0, fp16=cuda, bf16=False, gradient_checkpointing=cuda,
+            beta=0.0, fp16=cuda and not bf16, bf16=bf16, gradient_checkpointing=cuda,
             logging_steps=1 if a.smoke else 5, save_steps=25, save_total_limit=2,
             report_to="none", log_completions=False, mask_truncated_completions=True,
             use_cpu=not cuda,
