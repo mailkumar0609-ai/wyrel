@@ -7,7 +7,8 @@
 
   python scripts/train_gym.py                         # defaults sized for one free Kaggle T4
   python scripts/train_gym.py --smoke                 # 2-minute check that everything runs
-  python scripts/train_gym.py --resume                # continue after a Kaggle session ends
+  python scripts/train_gym.py --hub-repo USER/wyrel-train-1.5b   # save progress to Hugging Face as it goes;
+                                                                  # re-running continues from the last save
 
 Writes runs/<name>/results.json (before/after scores) and the LoRA adapter.
 """
@@ -68,6 +69,66 @@ def evaluate(model, tok, rows, max_new, batch, label):
 T0 = time.time()
 
 
+class Sync:
+    """Keeps a run's progress in a private Hugging Face repo (or a local folder "dir:/path" for tests),
+    so a run stopped by Kaggle's time limit continues next time instead of starting over."""
+    FILES = ["results.json", "sft_adapter", "adapter", "ckpt/last"]
+
+    def __init__(self, repo, out: Path):
+        self.repo, self.out, self.api, self.pending = repo, out, None, []
+        if repo and not repo.startswith("dir:"):
+            from huggingface_hub import HfApi
+            self.api = HfApi()
+            self.api.create_repo(repo, private=True, exist_ok=True)
+
+    def pull(self):
+        if not self.repo:
+            return
+        if self.api is None:
+            import shutil
+            src = Path(self.repo[4:])
+            if src.exists():
+                shutil.copytree(src, self.out, dirs_exist_ok=True)
+        else:
+            from huggingface_hub import snapshot_download
+            snapshot_download(self.repo, local_dir=str(self.out), allow_patterns=[f"{f}*" for f in self.FILES] +
+                              [f"{f}/*" for f in self.FILES] + ["ckpt/last/**"])
+        got = [f for f in self.FILES if (self.out / f).exists()]
+        print(f"restored from {self.repo}: {got or 'nothing yet (first run)'}", flush=True)
+
+    def push(self, rel, wait=False):
+        if not self.repo:
+            return
+        path = self.out / rel
+        if self.api is None:
+            import shutil
+            dst = Path(self.repo[4:]) / rel
+            if path.is_dir():
+                shutil.rmtree(dst, ignore_errors=True)
+                shutil.copytree(path, dst)
+            else:
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(path, dst)
+            return
+        if path.is_dir():
+            fut = self.api.upload_folder(repo_id=self.repo, folder_path=str(path), path_in_repo=rel,
+                                         run_as_future=True)
+        else:
+            fut = self.api.upload_file(repo_id=self.repo, path_or_fileobj=str(path), path_in_repo=rel,
+                                       run_as_future=True)
+        self.pending.append(fut)
+        if wait:
+            self.wait()
+
+    def wait(self):
+        for f in self.pending:
+            try:
+                f.result()
+            except Exception as e:                      # saving progress must never kill training
+                print(f"warning: could not save progress to {self.repo}: {e}", flush=True)
+        self.pending = []
+
+
 def hours_used():
     return (time.time() - T0) / 3600
 
@@ -85,13 +146,15 @@ def main():
     ap.add_argument("--name", default=None)
     ap.add_argument("--max-hours", type=float, default=0,
                     help="stop RL early so the whole script ends within this many hours (Kaggle: 12 h limit)")
-    ap.add_argument("--resume", action="store_true")
+    ap.add_argument("--hub-repo", default=None,
+                    help="private Hugging Face repo (e.g. USER/wyrel-train-1.5b) that stores progress; re-runs resume")
+    ap.add_argument("--resume", action="store_true", help="(kept for compatibility: runs always resume)")
     ap.add_argument("--skip-base-eval", action="store_true")
     ap.add_argument("--smoke", action="store_true", help="tiny model, 2 steps, 4 eval tasks")
     a = ap.parse_args()
     if a.smoke:
         a.model = a.model or "Qwen/Qwen2.5-Coder-0.5B-Instruct"
-        a.steps, a.generations, a.max_new, a.eval_n, a.max_chars, a.sft_epochs = 2, 2, 48, 4, 1500, 0.1
+        a.steps, a.generations, a.max_new, a.eval_n, a.max_chars, a.sft_epochs = 3, 2, 48, 4, 1500, 0.1
 
     a.model = a.model or "Qwen/Qwen2.5-Coder-1.5B-Instruct"
     from peft import LoraConfig, PeftModel
@@ -102,7 +165,14 @@ def main():
     name = a.name or a.model.split("/")[-1] + ("-smoke" if a.smoke else "")
     out = Path("runs") / name
     out.mkdir(parents=True, exist_ok=True)
+    sync = Sync(a.hub_repo, out)
+    sync.pull()
     results_path = out / "results.json"
+
+    def save_results():
+        results_path.write_text(json.dumps(results, indent=1))
+        sync.push("results.json")
+
     results = json.loads(results_path.read_text()) if results_path.exists() else {"model": a.model, "args": vars(a)}
 
     tok = AutoTokenizer.from_pretrained(a.model)
@@ -121,7 +191,7 @@ def main():
         t = time.time()
         results["before"] = evaluate(base, tok, ev, a.max_new, 8 if cuda else 2, "before")
         results["eval_hours"] = (time.time() - t) / 3600
-        results_path.write_text(json.dumps(results, indent=1))
+        save_results()
         del base
         torch.cuda.empty_cache() if cuda else None
 
@@ -131,8 +201,13 @@ def main():
 
     # 2. warm-up on verified fixes of public tasks
     start = a.model
-    sft_dir = out / "sft_merged"
+    sft_dir, sft_adapter = out / "sft_merged", out / "sft_adapter"
     if a.sft_epochs > 0:
+        if not sft_dir.exists() and sft_adapter.exists():          # restored from a previous session
+            m = PeftModel.from_pretrained(AutoModelForCausalLM.from_pretrained(a.model, dtype=dtype), str(sft_adapter))
+            m.merge_and_unload().save_pretrained(str(sft_dir))
+            tok.save_pretrained(str(sft_dir))
+            del m
         if not sft_dir.exists():
             sft_rows = [{"prompt": r["prompt"], "completion": [{"role": "assistant", "content": reference_answer(r["task_id"])}]}
                         for r in train]
@@ -144,6 +219,8 @@ def main():
                                save_strategy="no", report_to="none", use_cpu=not cuda),
                 peft_config=lora)
             st.train()
+            st.model.save_pretrained(str(sft_adapter))
+            sync.push("sft_adapter")
             merged = st.model.merge_and_unload()
             merged.save_pretrained(str(sft_dir))
             tok.save_pretrained(str(sft_dir))
@@ -153,7 +230,7 @@ def main():
         if "after_sft" not in results:
             m = AutoModelForCausalLM.from_pretrained(start, dtype=dtype).to(device)
             results["after_sft"] = evaluate(m, tok, ev, a.max_new, 8 if cuda else 2, "after warm-up")
-            results_path.write_text(json.dumps(results, indent=1))
+            save_results()
             del m
             torch.cuda.empty_cache() if cuda else None
 
@@ -165,7 +242,7 @@ def main():
             per_device_train_batch_size=max(1, a.generations // 2), gradient_accumulation_steps=4,
             num_generations=a.generations, max_completion_length=a.max_new, temperature=0.9,
             beta=0.0, fp16=cuda and not bf16, bf16=bf16, gradient_checkpointing=cuda,
-            logging_steps=1 if a.smoke else 5, save_steps=25, save_total_limit=2,
+            logging_steps=1 if a.smoke else 5, save_steps=1 if a.smoke else 10, save_total_limit=2,
             report_to="none", log_completions=False, mask_truncated_completions=True,
             use_cpu=not cuda,
         )
@@ -186,13 +263,28 @@ def main():
                 if state.global_step % 5 == 0:
                     print(f"RL step {state.global_step}/{a.steps}, {hours_used():.1f} h used", flush=True)
 
+            def on_save(self, args, state, control, **kw):
+                import shutil
+                ck = out / "ckpt" / f"checkpoint-{state.global_step}"
+                last = out / "ckpt" / "last"
+                if ck.exists():
+                    sync.wait()                         # previous upload must finish before replacing "last"
+                    shutil.rmtree(last, ignore_errors=True)
+                    shutil.copytree(ck, last)
+                    sync.push("ckpt/last")
+                    print(f"progress saved at RL step {state.global_step}", flush=True)
+
         trainer.add_callback(TimeLimit())
-        ckpts = sorted((out / "ckpt").glob("checkpoint-*"), key=lambda p: int(p.name.split("-")[1]))
-        trainer.train(resume_from_checkpoint=str(ckpts[-1]) if a.resume and ckpts else None)
+        last = out / "ckpt" / "last"
+        resume = str(last) if (last / "trainer_state.json").exists() else None
+        if resume:
+            print(f"continuing RL from step {json.loads((last / 'trainer_state.json').read_text())['global_step']}", flush=True)
+        trainer.train(resume_from_checkpoint=resume)
         trainer.save_model(str(adapter))
+        sync.push("adapter")
         results["train_log"] = [h for h in trainer.state.log_history if "reward" in h]
         results["rl_steps_done"] = trainer.state.global_step
-        results_path.write_text(json.dumps(results, indent=1))
+        save_results()
         del trainer
         torch.cuda.empty_cache() if cuda else None
 
@@ -200,7 +292,8 @@ def main():
     base = AutoModelForCausalLM.from_pretrained(start, dtype=dtype).to(device)
     model = PeftModel.from_pretrained(base, str(adapter)).merge_and_unload()
     results["after"] = evaluate(model, tok, ev, a.max_new, 8 if cuda else 2, "after RL")
-    results_path.write_text(json.dumps(results, indent=1))
+    save_results()
+    sync.wait()
     b, f = results.get("before", {}), results["after"]
     print("\n==== RESULT on held-out private tasks ====")
     for label, r in (("base model", b), ("after warm-up", results.get("after_sft", {})), ("after RL", f)):
