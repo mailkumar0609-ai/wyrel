@@ -18,22 +18,27 @@ from pathlib import Path
 
 import modal
 
-REPO = "https://github.com/mailkumar0609-ai/wyrel.git"
+ROOT = Path(__file__).resolve().parents[1]          # your local wyrel folder; its code is sent to Modal
 app = modal.App("wyrel-train")
 data = modal.Volume.from_name("wyrel-data", create_if_missing=True)
 
 base = (modal.Image.debian_slim(python_version="3.12")
         .apt_install("git", "iverilog")
         .env({"PYTHONIOENCODING": "utf-8", "HF_HUB_ENABLE_HF_TRANSFER": "1"}))
-cpu_image = base
-gpu_image = base.pip_install("torch==2.15.0", "transformers==5.24.1", "trl==1.19.0", "peft==0.22.0",
-                             "datasets", "accelerate", "hf_transfer")      # the versions tested with Wyrel
+def with_code(img):
+    for d in ("wyrel", "scripts", "designs"):
+        img = img.add_local_dir(str(ROOT / d), f"/root/src/{d}", ignore=["**/__pycache__/**"])
+    return img
 
 
-def _checkout(sha="main"):
+cpu_image = with_code(base)
+gpu_image = with_code(base.pip_install("torch==2.15.0", "transformers==5.24.1", "trl==1.19.0", "peft==0.22.0",
+                             "datasets", "accelerate", "hf_transfer"))     # the versions tested with Wyrel
+
+
+def _checkout():
     import subprocess
-    subprocess.run(f"rm -rf /root/wyrel && git clone -q {REPO} /root/wyrel && cd /root/wyrel && git checkout -q {sha}",
-                   shell=True, check=True)
+    subprocess.run("rm -rf /root/wyrel && cp -r /root/src /root/wyrel", shell=True, check=True)
     for d in ("tasks", "release", "runs"):                 # keep big outputs on the persistent volume
         Path(f"/data/{d}").mkdir(parents=True, exist_ok=True)
         Path(f"/root/wyrel/{d}").symlink_to(f"/data/{d}")
