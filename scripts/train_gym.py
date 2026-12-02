@@ -79,6 +79,22 @@ def evaluate(model, tok, rows, max_new, batch, label):
 T0 = time.time()
 
 
+def shard_map(model_id, n_gpus):
+    """Split the decoder layers across GPUs, but keep embeddings, final norm and lm_head on GPU 0:
+    the loss is then computed on the same GPU as the labels (otherwise training fails with
+    'Expected all tensors to be on the same device')."""
+    from transformers import AutoConfig
+    n_layers = AutoConfig.from_pretrained(model_id).num_hidden_layers
+    if n_gpus < 2:
+        dev = 0 if n_gpus else "cpu"
+        return {"": dev}
+    first = int(n_layers * 0.42)              # GPU 0 also holds embeddings + lm_head (~2 GB for 7B)
+    m = {"model.embed_tokens": 0, "model.norm": 0, "model.rotary_emb": 0, "lm_head": 0}
+    for i in range(n_layers):
+        m[f"model.layers.{i}"] = 0 if i < first else 1
+    return m
+
+
 class Sync:
     """Keeps a run's progress in a private Hugging Face repo (or a local folder "dir:/path" for tests),
     so a run stopped by Kaggle's time limit continues next time instead of starting over."""
@@ -204,9 +220,7 @@ def main():
         import trl.kernels.chunked_logprob as _cl          # its fp32-output matmul needs compute capability 8.0+
         _cl._MM_OUT_DTYPE = False
     dtype = torch.bfloat16 if bf16 else (torch.float16 if cuda else torch.float32)
-    place = {"device_map": "auto"} if a.shard else {}
-    if a.shard and cuda:                     # split evenly, leaving each GPU room for activations and the KV cache
-        place["max_memory"] = {i: "9GiB" for i in range(torch.cuda.device_count())}
+    place = {"device_map": shard_map(a.model, torch.cuda.device_count() if cuda else 0)} if a.shard else {}
 
     def load(path):
         m = AutoModelForCausalLM.from_pretrained(path, dtype=dtype, **place)
