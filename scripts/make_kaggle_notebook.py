@@ -60,7 +60,7 @@ subprocess.run("python -c \\"import torch, transformers, trl; print('torch', tor
 log("setup done")"""
 
 TASKS = """# 2. tasks: restored from your Hugging Face repo if an earlier session built them, else built here (~20-30 min)
-MODEL = "Qwen/Qwen2.5-Coder-1.5B-Instruct"   # or "Qwen/Qwen2.5-Coder-3B-Instruct" (stronger, slower)
+MODEL = "__MODEL__"
 HUB = os.environ.get("WYREL_HUB")
 if not HUB:
     from kaggle_secrets import UserSecretsClient
@@ -75,10 +75,12 @@ def fetch_tasks():
         p = HUB[4:] + "/tasks.tar.gz"
         return p if os.path.exists(p) else None
     from huggingface_hub import hf_hub_download
-    try:
-        return hf_hub_download(HUB, "tasks.tar.gz")
-    except Exception:
-        return None
+    for repo in (HUB, HUB.rsplit("-", 1)[0] + "-1.5b"):      # tasks built by an earlier 1.5B run are the same
+        try:
+            return hf_hub_download(repo, "tasks.tar.gz")
+        except Exception:
+            pass
+    return None
 
 def save_tasks():
     with tarfile.open("tasks.tar.gz", "w:gz") as t:
@@ -124,6 +126,18 @@ for args in runs:
     subprocess.run(f"python -u scripts/train_gym.py {args} 2>&1 | grep --line-buffered -v -i 'warn\\\\|it/s]$\\\\|s/it]$'", shell=True)
 log("evaluation finished")"""
 
+EVAL7B = """# 3. 7B on both T4s (about 2-2.5 hours): warm-up + bigger test, then warm-up without six designs + unseen-design test
+ho = "__HOLDOUT__"
+env = dict(os.environ, WYREL_GPUS="0,1")                 # the 7B model is split across the two GPUs
+runs = [f"--model {MODEL} --hub-repo {HUB} --tag _big --eval-n 300 --no-rl --shard",
+        f"--model {MODEL} --hub-repo {HUB}-holdout --name {MODEL.split('/')[-1]}-holdout --holdout {ho} --eval-n 1000 --no-rl --shard"]
+if os.environ.get("WYREL_SMOKE"):
+    runs = [f"--smoke --model HuggingFaceTB/SmolLM2-135M-Instruct --hub-repo {HUB} --tag _big --eval-n 6 --no-rl --shard"]
+for args in runs:
+    log("running: " + args)
+    subprocess.run(f"python -u scripts/train_gym.py {args} 2>&1 | grep --line-buffered -v -i 'warn\\\\|it/s]$\\\\|s/it]$'", shell=True, env=env)
+log("7B evaluation finished")"""
+
 RESULTS = """# 4. results (also in /kaggle/working and in your Hugging Face repo)
 import json, glob, shutil
 for f in glob.glob("runs/*/results.json"):
@@ -155,13 +169,19 @@ def main():
     version = time.strftime("%Y-%m-%d %H:%M") + (f" ({sha})" if sha else "")
     intro = INTRO.replace("# Wyrel: train", f"# Wyrel: train") + f"\n\n**Notebook version: {version}**"
     setup = SETUP.replace("__CODE__", code_blob()).replace("__VERSION__", version)
+    small = TASKS.replace("__MODEL__", "Qwen/Qwen2.5-Coder-1.5B-Instruct")
     write("wyrel_train_kaggle.ipynb",
-          [("markdown", intro), ("code", setup), ("code", TASKS), ("code", TRAIN), ("code", RESULTS)], version)
+          [("markdown", intro), ("code", setup), ("code", small), ("code", TRAIN), ("code", RESULTS)], version)
     eval_intro = intro.replace("# Wyrel: train an open model to debug chips (free Kaggle GPU)",
                                "# Wyrel: evaluate the trained model (bigger test + unseen designs)")
     write("wyrel_eval_kaggle.ipynb",
-          [("markdown", eval_intro), ("code", setup), ("code", TASKS), ("code", EVAL.replace("__HOLDOUT__", HOLDOUT)),
+          [("markdown", eval_intro), ("code", setup), ("code", small), ("code", EVAL.replace("__HOLDOUT__", HOLDOUT)),
            ("code", RESULTS)], version)
+    intro7 = intro.replace("# Wyrel: train an open model to debug chips (free Kaggle GPU)",
+                           "# Wyrel: 7B model, warm-up + evaluation (free Kaggle, both T4 GPUs)")
+    write("wyrel_7b_kaggle.ipynb",
+          [("markdown", intro7), ("code", setup), ("code", TASKS.replace("__MODEL__", "Qwen/Qwen2.5-Coder-7B-Instruct")),
+           ("code", EVAL7B.replace("__HOLDOUT__", HOLDOUT)), ("code", RESULTS)], version)
 
 
 if __name__ == "__main__":

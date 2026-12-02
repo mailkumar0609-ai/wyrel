@@ -19,7 +19,8 @@ import sys
 import time
 from pathlib import Path
 
-os.environ.setdefault("CUDA_VISIBLE_DEVICES", "0")          # one GPU: simpler and enough for LoRA
+# one GPU by default (enough for LoRA up to ~3B); --shard (7B on two T4s) sets WYREL_GPUS=0,1 before this runs
+os.environ.setdefault("CUDA_VISIBLE_DEVICES", os.environ.get("WYREL_GPUS", "0"))
 os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")   # less memory lost to fragmentation
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -166,6 +167,8 @@ def main():
     ap.add_argument("--holdout", default="",
                     help="comma-separated designs left out of all training; evaluation uses only these designs")
     ap.add_argument("--no-rl", action="store_true", help="stop after the warm-up (no RL)")
+    ap.add_argument("--shard", action="store_true",
+                    help="split the model across all visible GPUs (7B on two 15 GB T4s); run with WYREL_GPUS=0,1")
     ap.add_argument("--smoke", action="store_true", help="tiny model, 2 steps, 4 eval tasks")
     a = ap.parse_args()
     if a.smoke:
@@ -201,6 +204,13 @@ def main():
         import trl.kernels.chunked_logprob as _cl          # its fp32-output matmul needs compute capability 8.0+
         _cl._MM_OUT_DTYPE = False
     dtype = torch.bfloat16 if bf16 else (torch.float16 if cuda else torch.float32)
+    place = {"device_map": "auto"} if a.shard else {}
+    if a.shard and cuda:                     # split evenly, leaving each GPU room for activations and the KV cache
+        place["max_memory"] = {i: "9GiB" for i in range(torch.cuda.device_count())}
+
+    def load(path):
+        m = AutoModelForCausalLM.from_pretrained(path, dtype=dtype, **place)
+        return m if a.shard else m.to("cuda" if cuda else "cpu")
     held = {d.strip() for d in a.holdout.split(",") if d.strip()}
     ev = eval_rows(a.eval_n, a.max_chars, designs=held or None)
     train = [r for r in load_dataset_rows("public", max_chars=a.max_chars) if r["design"] not in held]
@@ -211,7 +221,7 @@ def main():
 
     # 1. base model
     if f"before{a.tag}" not in results and not a.skip_base_eval:
-        base = AutoModelForCausalLM.from_pretrained(a.model, dtype=dtype).to("cuda" if cuda else "cpu")
+        base = load(a.model)
         t = time.time()
         results[f"before{a.tag}"] = evaluate(base, tok, ev, a.max_new, 8 if cuda else 2, "before")
         results["eval_hours"] = (time.time() - t) / 3600
@@ -227,12 +237,12 @@ def main():
     start = a.model
     sft_dir, sft_adapter = out / "sft_merged", out / "sft_adapter"
     if a.sft_epochs > 0:
-        if not sft_dir.exists() and sft_adapter.exists():          # restored from a previous session
+        if not sft_dir.exists() and sft_adapter.exists() and not a.no_rl:   # restored; RL needs merged weights
             m = PeftModel.from_pretrained(AutoModelForCausalLM.from_pretrained(a.model, dtype=dtype), str(sft_adapter))
             m.merge_and_unload().save_pretrained(str(sft_dir))
             tok.save_pretrained(str(sft_dir))
             del m
-        if not sft_dir.exists():
+        if not sft_adapter.exists() or (not a.no_rl and not sft_dir.exists()):
             sft_rows = [{"prompt": r["prompt"], "completion": [{"role": "assistant", "content": reference_answer(r["task_id"])}]}
                         for r in train]
             st = SFTTrainer(
@@ -241,19 +251,21 @@ def main():
                                per_device_train_batch_size=2, gradient_accumulation_steps=4, max_length=2560,
                                fp16=cuda and not bf16, bf16=bf16, gradient_checkpointing=cuda, logging_steps=5,
                                save_strategy="no", report_to="none", use_cpu=not cuda,
-                               model_init_kwargs={"dtype": dtype}),
+                               model_init_kwargs={"dtype": dtype, **place}),
                 peft_config=lora)
             st.train()
             st.model.save_pretrained(str(sft_adapter))
             sync.push("sft_adapter")
-            merged = st.model.merge_and_unload()
-            merged.save_pretrained(str(sft_dir))
-            tok.save_pretrained(str(sft_dir))
-            del st, merged
+            if not a.no_rl:                       # merged weights are only needed to start RL from
+                merged = st.model.merge_and_unload()
+                merged.save_pretrained(str(sft_dir))
+                tok.save_pretrained(str(sft_dir))
+                del merged
+            del st
             torch.cuda.empty_cache() if cuda else None
         start = str(sft_dir)
         if f"after_sft{a.tag}" not in results:
-            m = AutoModelForCausalLM.from_pretrained(start, dtype=dtype).to(device)
+            m = PeftModel.from_pretrained(load(a.model), str(sft_adapter)) if a.no_rl else load(start)
             results[f"after_sft{a.tag}"] = evaluate(m, tok, ev, a.max_new, 8 if cuda else 2, "after warm-up")
             save_results()
             del m
@@ -325,7 +337,7 @@ def main():
         torch.cuda.empty_cache() if cuda else None
 
     # 4. final model on the same held-out tasks
-    base = AutoModelForCausalLM.from_pretrained(start, dtype=dtype).to(device)
+    base = load(start)
     model = PeftModel.from_pretrained(base, str(adapter)).merge_and_unload()
     results["after"] = evaluate(model, tok, ev, a.max_new, 8 if cuda else 2, "after RL")
     save_results()
