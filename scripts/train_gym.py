@@ -20,6 +20,7 @@ import time
 from pathlib import Path
 
 os.environ.setdefault("CUDA_VISIBLE_DEVICES", "0")          # one GPU: simpler and enough for LoRA
+os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")   # less memory lost to fragmentation
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import torch
@@ -28,6 +29,10 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 
 from wyrel.baseline import balanced_sample
 from wyrel.gym import load_dataset_rows, score
+
+
+def _chars(row):
+    return sum(len(m["content"]) for m in row["prompt"])
 
 
 def eval_rows(n, max_chars=6000):
@@ -137,7 +142,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default=None, help="default Qwen/Qwen2.5-Coder-1.5B-Instruct")
     ap.add_argument("--steps", type=int, default=250, help="optimizer steps")
-    ap.add_argument("--generations", type=int, default=8, help="answers sampled per task (GRPO group)")
+    ap.add_argument("--generations", type=int, default=4, help="answers sampled per task (GRPO group)")
+    ap.add_argument("--rl-max-chars", type=int, default=4500,
+                    help="RL trains only on tasks up to this size (the longest ones run a 15 GB T4 out of memory)")
     ap.add_argument("--max-new", type=int, default=160, help="max answer tokens (answers are 1-3 lines)")
     ap.add_argument("--eval-n", type=int, default=100, help="held-out private tasks to score")
     ap.add_argument("--lr", type=float, default=2e-5)
@@ -254,8 +261,8 @@ def main():
         )
         trainer = GRPOTrainer(
             model=start, reward_funcs=trl_reward, args=cfg,
-            train_dataset=Dataset.from_list(train).shuffle(seed=0), processing_class=tok,
-            peft_config=lora,
+            train_dataset=Dataset.from_list([r for r in train if _chars(r) <= a.rl_max_chars]).shuffle(seed=0),
+            processing_class=tok, peft_config=lora,
         )
         from transformers import TrainerCallback
 
