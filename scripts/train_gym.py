@@ -270,12 +270,22 @@ def main():
             st.train()
             st.model.save_pretrained(str(sft_adapter))
             sync.push("sft_adapter")
+            if a.no_rl and f"after_sft{a.tag}" not in results:
+                # score the model already in memory: loading a second copy runs a 7B model out of GPU memory
+                m = st.model
+                m.gradient_checkpointing_disable() if hasattr(m, "gradient_checkpointing_disable") else None
+                m.config.use_cache = True
+                results[f"after_sft{a.tag}"] = evaluate(m, tok, ev, a.max_new, 8 if cuda else 2, "after warm-up")
+                save_results()
+                del m
             if not a.no_rl:                       # merged weights are only needed to start RL from
                 merged = st.model.merge_and_unload()
                 merged.save_pretrained(str(sft_dir))
                 tok.save_pretrained(str(sft_dir))
                 del merged
             del st
+            import gc
+            gc.collect()
             torch.cuda.empty_cache() if cuda else None
         start = str(sft_dir)
         if f"after_sft{a.tag}" not in results:
