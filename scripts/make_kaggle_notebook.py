@@ -107,18 +107,46 @@ r = subprocess.run(f"python -u scripts/train_gym.py {args} 2>&1 | grep --line-bu
                    shell=True)
 log("training finished")"""
 
+HOLDOUT = "frame_sync,intr_ctrl,uart_tx,token_bucket,timer,stack"
+
+EVAL = """# 3. evaluate (about 45-60 minutes). No RL: it added no full fixes in the first run.
+# A) bigger test: base model and the saved warm-up model on about 300 private tasks (no retraining)
+# B) unseen designs: a fresh 6-minute warm-up WITHOUT six designs, scored only on those six designs
+ho = "__HOLDOUT__"
+runs = [f"--model {MODEL} --hub-repo {HUB} --tag _big --eval-n 300 --no-rl",
+        f"--model {MODEL} --hub-repo {HUB}-holdout --name {MODEL.split('/')[-1]}-holdout --holdout {ho} --eval-n 1000 --no-rl"]
+if os.environ.get("WYREL_SMOKE"):
+    runs = [f"--smoke --model HuggingFaceTB/SmolLM2-135M-Instruct --hub-repo {HUB} --tag _big --eval-n 6 --no-rl",
+            f"--smoke --model HuggingFaceTB/SmolLM2-135M-Instruct --hub-repo {HUB}-holdout --name smoke-holdout "
+            f"--holdout counter,fifo,uart_tx --eval-n 6 --no-rl"]
+for args in runs:
+    log("running: " + args)
+    subprocess.run(f"python -u scripts/train_gym.py {args} 2>&1 | grep --line-buffered -v -i 'warn\\\\|it/s]$\\\\|s/it]$'", shell=True)
+log("evaluation finished")"""
+
 RESULTS = """# 4. results (also in /kaggle/working and in your Hugging Face repo)
 import json, glob, shutil
 for f in glob.glob("runs/*/results.json"):
     r = json.load(open(f))
     print(f)
-    for k, label in (("before", "base model"), ("after_sft", "after warm-up"), ("after", "after RL")):
-        if k in r:
+    for k in sorted(r):
+        if k.startswith(("before", "after")) and isinstance(r[k], dict):
             x = r[k]
-            print(f"  {label:14} solved {x['solved']}/{x['n']}  found the bug line {x['located']}/{x['n']}  {x['by_difficulty']}")
+            print(f"  {k:16} solved {x['solved']}/{x['n']}  found the bug line {x['located']}/{x['n']}  {x['by_difficulty']}")
 out = "/kaggle/working" if os.path.isdir("/kaggle/working") else ".."
 shutil.make_archive(f"{out}/wyrel_runs", "zip", "runs")
 log("done: download wyrel_runs.zip from the Output tab")"""
+
+
+def write(name, cells, version):
+    nb = {"cells": [{"cell_type": t, "metadata": {}, "source": s,
+                     **({"outputs": [], "execution_count": None} if t == "code" else {})} for t, s in cells],
+          "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
+                       "language_info": {"name": "python"}, "kaggle": {"accelerator": "gpu", "isInternetEnabled": True}},
+          "nbformat": 4, "nbformat_minor": 5}
+    path = ROOT / "notebooks" / name
+    path.write_text(json.dumps(nb, indent=1), encoding="utf-8")
+    print(f"wrote {path} ({path.stat().st_size // 1024} KB)")
 
 
 def main():
@@ -127,16 +155,13 @@ def main():
     version = time.strftime("%Y-%m-%d %H:%M") + (f" ({sha})" if sha else "")
     intro = INTRO.replace("# Wyrel: train", f"# Wyrel: train") + f"\n\n**Notebook version: {version}**"
     setup = SETUP.replace("__CODE__", code_blob()).replace("__VERSION__", version)
-    cells = [("markdown", intro), ("code", setup), ("code", TASKS),
-             ("code", TRAIN), ("code", RESULTS)]
-    nb = {"cells": [{"cell_type": t, "metadata": {}, "source": s,
-                     **({"outputs": [], "execution_count": None} if t == "code" else {})} for t, s in cells],
-          "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
-                       "language_info": {"name": "python"}, "kaggle": {"accelerator": "gpu", "isInternetEnabled": True}},
-          "nbformat": 4, "nbformat_minor": 5}
-    path = ROOT / "notebooks" / "wyrel_train_kaggle.ipynb"
-    path.write_text(json.dumps(nb, indent=1), encoding="utf-8")
-    print(f"wrote {path} ({path.stat().st_size // 1024} KB)")
+    write("wyrel_train_kaggle.ipynb",
+          [("markdown", intro), ("code", setup), ("code", TASKS), ("code", TRAIN), ("code", RESULTS)], version)
+    eval_intro = intro.replace("# Wyrel: train an open model to debug chips (free Kaggle GPU)",
+                               "# Wyrel: evaluate the trained model (bigger test + unseen designs)")
+    write("wyrel_eval_kaggle.ipynb",
+          [("markdown", eval_intro), ("code", setup), ("code", TASKS), ("code", EVAL.replace("__HOLDOUT__", HOLDOUT)),
+           ("code", RESULTS)], version)
 
 
 if __name__ == "__main__":

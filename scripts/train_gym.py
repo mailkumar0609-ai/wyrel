@@ -35,9 +35,13 @@ def _chars(row):
     return sum(len(m["content"]) for m in row["prompt"])
 
 
-def eval_rows(n, max_chars=6000):
+def eval_rows(n, max_chars=6000, designs=None):
     """Held-out set: short private tasks, spread evenly over designs, bug types and difficulty."""
     rows = load_dataset_rows("private", max_chars=max_chars)
+    if designs:
+        rows = [r for r in rows if r["design"] in designs]
+    if n >= len(rows):
+        return rows
     keep = set(balanced_sample("tasks", [r["task_id"] for r in rows], n))
     return [r for r in rows if r["task_id"] in keep]
 
@@ -158,6 +162,10 @@ def main():
                     help="private Hugging Face repo (e.g. USER/wyrel-train-1.5b) that stores progress; re-runs resume")
     ap.add_argument("--resume", action="store_true", help="(kept for compatibility: runs always resume)")
     ap.add_argument("--skip-base-eval", action="store_true")
+    ap.add_argument("--tag", default="", help="suffix for result names, e.g. _big for a larger evaluation")
+    ap.add_argument("--holdout", default="",
+                    help="comma-separated designs left out of all training; evaluation uses only these designs")
+    ap.add_argument("--no-rl", action="store_true", help="stop after the warm-up (no RL)")
     ap.add_argument("--smoke", action="store_true", help="tiny model, 2 steps, 4 eval tasks")
     a = ap.parse_args()
     if a.smoke:
@@ -193,16 +201,19 @@ def main():
         import trl.kernels.chunked_logprob as _cl          # its fp32-output matmul needs compute capability 8.0+
         _cl._MM_OUT_DTYPE = False
     dtype = torch.bfloat16 if bf16 else (torch.float16 if cuda else torch.float32)
-    ev = eval_rows(a.eval_n, a.max_chars)
-    train = load_dataset_rows("public", max_chars=a.max_chars)
+    held = {d.strip() for d in a.holdout.split(",") if d.strip()}
+    ev = eval_rows(a.eval_n, a.max_chars, designs=held or None)
+    train = [r for r in load_dataset_rows("public", max_chars=a.max_chars) if r["design"] not in held]
+    if held:
+        print(f"held-out designs (never trained on): {sorted(held)}", flush=True)
     print(f"model {a.model} | train on {len(train)} public tasks | evaluate on {len(ev)} private tasks | "
           f"{'GPU ' + torch.cuda.get_device_name(0) if cuda else 'CPU'}", flush=True)
 
     # 1. base model
-    if "before" not in results and not a.skip_base_eval:
+    if f"before{a.tag}" not in results and not a.skip_base_eval:
         base = AutoModelForCausalLM.from_pretrained(a.model, dtype=dtype).to("cuda" if cuda else "cpu")
         t = time.time()
-        results["before"] = evaluate(base, tok, ev, a.max_new, 8 if cuda else 2, "before")
+        results[f"before{a.tag}"] = evaluate(base, tok, ev, a.max_new, 8 if cuda else 2, "before")
         results["eval_hours"] = (time.time() - t) / 3600
         save_results()
         del base
@@ -241,12 +252,23 @@ def main():
             del st, merged
             torch.cuda.empty_cache() if cuda else None
         start = str(sft_dir)
-        if "after_sft" not in results:
+        if f"after_sft{a.tag}" not in results:
             m = AutoModelForCausalLM.from_pretrained(start, dtype=dtype).to(device)
-            results["after_sft"] = evaluate(m, tok, ev, a.max_new, 8 if cuda else 2, "after warm-up")
+            results[f"after_sft{a.tag}"] = evaluate(m, tok, ev, a.max_new, 8 if cuda else 2, "after warm-up")
             save_results()
             del m
             torch.cuda.empty_cache() if cuda else None
+
+    if a.no_rl:
+        sync.wait()
+        print(f"\n==== RESULT on {len(ev)} held-out private tasks{' from designs never trained on' if held else ''} ====")
+        for label, k in (("base model", f"before{a.tag}"), ("after warm-up", f"after_sft{a.tag}")):
+            r = results.get(k)
+            if r:
+                print(f"{label:14} {r['solved']}/{r['n']} solved ({100 * r['solve_rate']:.1f}%), "
+                      f"found the bug line {r.get('located', '?')}/{r['n']}  {r['by_difficulty']}")
+        print(f"saved: {results_path}")
+        return
 
     # 3. GRPO on public tasks
     adapter = out / "adapter"
