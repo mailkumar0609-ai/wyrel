@@ -41,7 +41,7 @@ SETUP = """# 1. setup (about 3 minutes)
 import os, time, base64, io, tarfile, subprocess
 os.environ["PYTHONUNBUFFERED"] = "1"
 def log(msg): print(time.strftime("%H:%M"), msg, flush=True)
-log("setup starting")
+log("setup starting | notebook version __VERSION__")
 subprocess.run("nvidia-smi --query-gpu=name,memory.total --format=csv", shell=True)
 if subprocess.run("which iverilog", shell=True, capture_output=True).returncode:
     subprocess.run("apt-get -qq update > /dev/null 2>&1; apt-get -qq install -y iverilog > /dev/null 2>&1", shell=True)
@@ -122,7 +122,12 @@ log("done: download wyrel_runs.zip from the Output tab")"""
 
 
 def main():
-    cells = [("markdown", INTRO), ("code", SETUP.replace("__CODE__", code_blob())), ("code", TASKS),
+    import subprocess, time
+    sha = subprocess.run("git rev-parse --short HEAD", shell=True, capture_output=True, text=True, cwd=ROOT).stdout.strip()
+    version = time.strftime("%Y-%m-%d %H:%M") + (f" ({sha})" if sha else "")
+    intro = INTRO.replace("# Wyrel: train", f"# Wyrel: train") + f"\n\n**Notebook version: {version}**"
+    setup = SETUP.replace("__CODE__", code_blob()).replace("__VERSION__", version)
+    cells = [("markdown", intro), ("code", setup), ("code", TASKS),
              ("code", TRAIN), ("code", RESULTS)]
     nb = {"cells": [{"cell_type": t, "metadata": {}, "source": s,
                      **({"outputs": [], "execution_count": None} if t == "code" else {})} for t, s in cells],
