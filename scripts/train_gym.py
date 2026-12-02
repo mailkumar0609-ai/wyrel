@@ -116,8 +116,9 @@ class Sync:
                 shutil.copy(path, dst)
             return
         if path.is_dir():
+            # skip auto-written model cards: their base_model points at a local folder, which the Hub rejects
             fut = self.api.upload_folder(repo_id=self.repo, folder_path=str(path), path_in_repo=rel,
-                                         run_as_future=True)
+                                         ignore_patterns=["*.md"], run_as_future=True)
         else:
             fut = self.api.upload_file(repo_id=self.repo, path_or_fileobj=str(path), path_in_repo=rel,
                                        run_as_future=True)
