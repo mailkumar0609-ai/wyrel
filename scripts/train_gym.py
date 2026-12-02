@@ -178,7 +178,12 @@ def main():
     tok = AutoTokenizer.from_pretrained(a.model)
     if tok.pad_token is None:
         tok.pad_token = tok.eos_token
-    bf16 = cuda and torch.cuda.is_bf16_supported()          # A100/H100/L4: bf16; T4/P100: fp16
+    # bf16 only on GPUs that really have it (A100/H100/L4, compute capability 8.0+). On a T4 (7.5)
+    # torch.cuda.is_bf16_supported() says yes (emulated) but training kernels then crash.
+    bf16 = cuda and torch.cuda.get_device_capability(0) >= (8, 0)
+    if cuda and not bf16:
+        import trl.kernels.chunked_logprob as _cl          # its fp32-output matmul needs compute capability 8.0+
+        _cl._MM_OUT_DTYPE = False
     dtype = torch.bfloat16 if bf16 else (torch.float16 if cuda else torch.float32)
     ev = eval_rows(a.eval_n, a.max_chars)
     train = load_dataset_rows("public", max_chars=a.max_chars)
@@ -216,7 +221,8 @@ def main():
                 args=SFTConfig(output_dir=str(out / "sft_ckpt"), num_train_epochs=a.sft_epochs, learning_rate=1e-4,
                                per_device_train_batch_size=2, gradient_accumulation_steps=4, max_length=2560,
                                fp16=cuda and not bf16, bf16=bf16, gradient_checkpointing=cuda, logging_steps=5,
-                               save_strategy="no", report_to="none", use_cpu=not cuda),
+                               save_strategy="no", report_to="none", use_cpu=not cuda,
+                               model_init_kwargs={"dtype": dtype}),
                 peft_config=lora)
             st.train()
             st.model.save_pretrained(str(sft_adapter))
@@ -244,7 +250,7 @@ def main():
             beta=0.0, fp16=cuda and not bf16, bf16=bf16, gradient_checkpointing=cuda,
             logging_steps=1 if a.smoke else 5, save_steps=1 if a.smoke else 10, save_total_limit=2,
             report_to="none", log_completions=False, mask_truncated_completions=True,
-            use_cpu=not cuda,
+            use_cpu=not cuda, model_init_kwargs={"dtype": dtype},
         )
         trainer = GRPOTrainer(
             model=start, reward_funcs=trl_reward, args=cfg,
