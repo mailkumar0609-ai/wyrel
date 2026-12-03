@@ -3,6 +3,22 @@
 RL environments and benchmarks that teach and test AI models on real chip-design work:
 **debugging** buggy RTL and **verifying** designs by writing testbenches that catch hidden bugs.
 
+
+## Results
+
+Fine-tuning open Qwen2.5-Coder models on 207 verified fixes from the public split (LoRA warm-up, about 20 minutes
+on two free Kaggle T4s for 7B), scored by the hidden testbenches (share of bugs fully fixed):
+
+| Model | 300 held-out private tasks: base → trained | 6 designs never seen in training: base → trained |
+|---|---|---|
+| Qwen2.5-Coder 1.5B | 0.3% → 8.0% | 0% → 4.0% |
+| Qwen2.5-Coder 7B | 16.3% → 64.7% | 14.1% → 51.0% |
+| Qwen2.5-Coder 14B | 38.0% → 70.7% | 39.6% → 67.8% |
+
+Adapters: [7B](https://huggingface.co/kumar0609/Wyrel-Qwen2.5-Coder-7B-LoRA) ·
+[14B](https://huggingface.co/kumar0609/Wyrel-Qwen2.5-Coder-14B-LoRA) ·
+dataset: [kumar0609/wyrel](https://huggingface.co/datasets/kumar0609/wyrel) · site: https://wyrel.tech
+
 ## How it works
 
 1. **Designs** (`designs/<name>/`): a correct design (`design.v`), its spec (`spec.md`) and a hidden
