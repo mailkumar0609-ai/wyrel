@@ -11,3 +11,4 @@ log_*.txt
 *.vcd
 release/
 runs/
+release_tmp/
